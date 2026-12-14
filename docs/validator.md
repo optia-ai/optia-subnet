@@ -103,7 +103,8 @@ Every number in `sn47im/config.py` can be overridden with an `SN47_` env var. Th
 | `SN47_MAX_RESPONSE_BYTES` | 8000000 | larger miner replies are cut off and score 0 |
 | `OPTIA_DETECTOR_URL`, `OPTIA_DETECTOR_HOTKEY` | unset | Optia detector proxy and its public hotkey. Requests are signed by your validator hotkey (btauth/1); only validators with a permit are served. Without it humanizer jobs are not sent |
 | `SN47_HUMANIZER_BAR_FRACTION`, `SN47_HUMANIZER_BELOW_BAR_MULT` | 0.90, 0.25 | improvement bar: full fair pay only at or above 0.90 x the best top-3 humanizer quality so far; below it 0.25x cost. All validators must use the same values |
-| `SN47_HUMANIZER_JUDGE_TOP_DAY`, `SN47_HUMANIZER_PAID_TOP_DAY` | `100`, `gptzero:25,pangram:5` | how many of the day's best rewrites (by the free open detector) get the judge and each paid detector |
+| `SN47_HUMANIZER_JUDGE_TOP_DAY`, `SN47_HUMANIZER_PAID_TOP_DAY` | `100`, `gptzero:25,pangram:5` | how many rewrites a day are drawn for the judge, and how many judged ones (best readability first) get each paid detector |
+| `SN47_HUMANIZER_OPEN_SCORED` | `0` | `1` lets the open detector rank and count again (off since 1.1.6: it scored markdown, not writing) |
 | `SN47_JUDGE`, `ANTHROPIC_API_KEY` | `proxy` | `anthropic` runs the quality judge directly on Claude Haiku 5.5 instead of through the proxy |
 | `OPTIA_HUMANIZE_URL`, `OPTIA_HUMANIZE_TOKEN` | unset | Optia draft excerpts for humanizer jobs. Without it the validator uses `data/humanizer_seed.jsonl` |
 | `SN47_HUMANIZER_MAX_SCORED_DAY` | 500 | cap on scored humanizer jobs a day (detector cost), paced across the UTC day |
@@ -123,7 +124,7 @@ Per day at the defaults, with 80 serving miners. Every paid call goes through on
 | `answer` spot checks (OpenRouter, about $0.02) | about 0.55 per miner: 45 | $0.90 |
 | Canary checks, only when every miner missed | at most 20 | up to $0.40 |
 | Open detector and bge-m3 (CPU on the proxy) | every humanizer rewrite, up to 500 | $0 |
-| Quality judge (Claude Haiku 5.5, about $0.0005) | the day's top 100 rewrites | $0.05 |
+| Quality judge (Claude Haiku 5.5, about $0.0005) | 100 rewrites a day, drawn at random | $0.05 |
 | GPTZero ($0.15 per 1,000 words) | the top 25 rewrites, about 350 words | $1.31 |
 | Pangram ($0.05 per 100 words) | the top 5 rewrites | $0.88 |
 | Daily benchmark (15 texts, open detector + GPTZero) | about 9,000 words | about $1.45 |

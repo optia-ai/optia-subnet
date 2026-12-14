@@ -294,7 +294,8 @@ class ApiWorker:
 
     # ---------- humanizer ----------
     HUMANIZE_SYSTEM = ("Rewrite the user's markdown draft so it reads like a careful human writer wrote it: varied sentence "
-                       "length, plain words, no stock phrases. Keep the meaning, the tone and the markdown headings. Keep every "
+                       "length, plain words, no stock phrases. Keep the meaning, the tone and the markdown format (headings, list "
+                       "items and bold labels). Keep every "
                        "[[PLACEHOLDER]] exactly as written, and every number, price and percent. Keep the length within 10% of "
                        "the draft. Reply with the rewrite only.")
 

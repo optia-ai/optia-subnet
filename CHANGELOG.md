@@ -2,6 +2,17 @@
 
 Versions follow `MAJOR.MINOR.PATCH`. A change to the wire protocol bumps `PROTOCOL_VERSION` in `sn47im/__init__.py`; validators stop sending jobs to miners below it.
 
+## 1.1.6 (Dec 14 2026, validator and detector proxy)
+
+Validators: update and restart. The detector proxy updates too (new judge prompt). Miners need nothing, but should keep the draft's markdown shape. Fixes from a private miner report (thank you to the reporter).
+
+- Detectors see plain words: markdown markers (`#`, `**`, `- `, links, quotes, code) are removed before every detector call. The open detector (`raid`) scored the markers, not the writing: AI drafts went from 0.01 to 0.99 human with the markers removed, and the Gettysburg Address from 0.94 to 0.08 with two `##` lines added.
+- On plain text that detector calls nearly every AI draft human, so it no longer ranks or counts (`HUMANIZER_OPEN_SCORED=0`; it is still recorded). The 100 judge slots a day are drawn at random from rewrites that pass gates 1 to 5. `score = (k / 2)^2 x readability / 10` over GPTZero and Pangram.
+- Paid detectors go to the judged rewrites with the best readability first.
+- Integrity keeps the markdown shape: heading levels in order, list items and bold labels, each within 1. Changing `##` to `#` or stripping the markup no longer passes.
+- Judge: it lists each difference and flags the ones that change a checkable fact (numbers, prices, dates, names, places, products, features, specs, guarantees, offers); the flags are the count. Dropped stock phrases, filler and intensifiers no longer count. On 16 reference rewrites, 1 failed (was 11); 8 of 8 planted fact swaps were still caught.
+- Reference miner prompt: keep the markdown format (headings, list items, bold labels).
+
 ## 1.1.5 (Dec 14 2026, validator only)
 
 Validators: update and restart. Miners need nothing (protocol unchanged). Fixes from a private miner report (thank you, UID 229).

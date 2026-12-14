@@ -72,19 +72,21 @@ job score = accuracy × (1 - w) + speed × w
 You get an AI-written draft (about 300 to 400 words) and return a rewrite. The rewrite passes these gates in order; failing one scores 0:
 
 1. **Hygiene:** no look-alike characters from other alphabets, hidden HTML, or text aimed at the grader. Zero-width characters are stripped.
-2. **Integrity:** every number and placeholder (`[[LIKE_THIS]]`) in the draft is kept, headings stay within 1, and the length stays between 0.8x and 1.25x the draft.
+2. **Integrity:** every number and placeholder (`[[LIKE_THIS]]`) in the draft is kept, the markdown shape is kept (heading levels in order, list items and bold labels, each within 1), and the length stays between 0.8x and 1.25x the draft.
 3. **Edit:** at least 20% of the words changed.
 4. **Dedup:** not a near copy of another miner's rewrite on the same job (the later one scores 0).
 5. **Meaning:** semantic similarity to the draft at least 0.85.
-6. **Open detector:** an open AI-text detector rates every rewrite that gets this far. Its rating ranks the day's rewrites.
-7. **Quality judge (the day's top 100):** readability at least 7 out of 10, at most 1 point below the draft, and no factual changes.
-8. **Paid detectors (the day's best judged rewrites):** GPTZero on the top 25, Pangram on the top 5.
+6. **Drawn for the judge:** 100 rewrites a day that pass gates 1 to 5 are drawn at random for the paid checks.
+7. **Quality judge:** readability at least 7 out of 10, at most 1 point below the draft, and no changed facts. Facts are checkable ones: numbers, prices, dates, names, places, products, features, specs, guarantees, offers. Dropping stock phrases, filler or intensifiers is fine.
+8. **Paid detectors (the judged rewrites, best readability first):** GPTZero on 25 a day, Pangram on 5.
+
+Detectors see the plain words: markdown markers (`#`, `**`, `- `, links) are removed first, so formatting never changes a detector score.
 
 ```
-score = (k / 3)^2 × readability / 10       k = detectors that rate it human (open, GPTZero, Pangram)
+score = (k / 2)^2 × readability / 10       k = paid detectors that rate it human (GPTZero, Pangram)
 ```
 
-A rewrite that passes gates 1 to 6 but is outside the day's top 100 scores 0.02, as does one that passes every gate but no detector. Rewrites are ranked and finished every 6 hours, so humanizer scores arrive a few hours after the job.
+A rewrite that passes gates 1 to 5 but isn't drawn for the judge scores 0.02, as does one that passes every gate but no detector. (Since 1.1.6 an open detector still runs on every rewrite, for the record only: it doesn't rank or count.) Rewrites are ranked and finished every 6 hours, so humanizer scores arrive a few hours after the job.
 
 Your humanizer quality is a 7-day moving average of these scores. You need 4 scored jobs a day to be fully active. Humanizer jobs need protocol 2 (`sn47im` 1.1.0 or later).
 

@@ -197,22 +197,24 @@ Per task:
 The job carries a draft (`params.text`). The miner returns a rewrite. Gates in order; failing one scores 0 with its reason:
 
 1. **hygiene:** NFKC, zero-width and bidi characters stripped; mixed-script words, non-Latin look-alikes, hidden HTML and text aimed at a model fail
-2. **integrity:** every number and `[[PLACEHOLDER]]` kept, headings within 1, length 0.8x to 1.25x
+2. **integrity:** every number and `[[PLACEHOLDER]]` kept, markdown shape kept (heading levels in order, list items and bold labels, each within 1), length 0.8x to 1.25x
 3. **edit:** at least 20% of words changed
 4. **dedup:** 5-gram Jaccard of 0.80 or more with another reveal on the job: the later commit scores 0 (and the pair is linked as a cluster)
 5. **meaning:** bge-m3 cosine to the draft of 0.85 or more
-6. **open detector:** a small open RAID-trained classifier on CPU (the proxy's `raid`) rates every rewrite that passed 1 to 5. Up to `HUMANIZER_MAX_SCORED_DAY` (500) a day.
+6. **open detector:** a small open RAID-trained classifier on CPU (the proxy's `raid`) rates every rewrite that passed 1 to 5. Up to `HUMANIZER_MAX_SCORED_DAY` (500) a day, paced over the UTC day. Since 1.1.6 it is recorded only (`HUMANIZER_OPEN_SCORED=0`): it scored markdown markers, not writing, and on plain text it calls nearly every AI draft human.
 
-Gates 1 to 6 run at job time and cost nothing. Rewrites that pass wait in `state/humanizer_pending.json`. Every `HUMANIZER_BATCH_S` (6 h) the batch is ranked by the open detector, and only the best get paid calls (daily quotas spread over the day's batches):
+Every detector gets `plain_text(rewrite)`: markdown markers removed.
 
-7. **judge** (top `HUMANIZER_JUDGE_TOP_DAY`, 100 a day): Claude Haiku quality judge: readability at least 7, at most 1 below the draft, 0 factual changes, no injection
-8. **paid detectors** (`HUMANIZER_PAID_TOP_DAY`): GPTZero on the 25 best judged rewrites a day, Pangram on the 5 best
+Gates 1 to 6 run at job time and cost nothing. Rewrites that pass wait in `state/humanizer_pending.json`. Every `HUMANIZER_BATCH_S` (6 h) the batch is drawn at random (ranked by the open detector only when it is scored), and only that share gets paid calls (daily quotas spread over the day's batches):
+
+7. **judge** (`HUMANIZER_JUDGE_TOP_DAY`, 100 a day): Claude Haiku quality judge: readability at least 7, at most 1 below the draft, 0 factual changes, no injection. It lists each difference and flags the ones that change a checkable fact; the flags are the count (dropped stock phrases and intensifiers are not facts)
+8. **paid detectors** (`HUMANIZER_PAID_TOP_DAY`): GPTZero on 25 judged rewrites a day, Pangram on 5, highest readability first
 
 ```
-score = (k / 3)^2 * readability / 10        k = detectors with p(human) >= 0.5 among open, GPTZero, Pangram
+score = (k / n)^2 * readability / 10        k = detectors with p(human) >= 0.5 among GPTZero, Pangram (n = 2; + open when scored)
 ```
 
-Rewrites outside the day's top 100 score the 0.02 floor, as do rewrites that pass every gate with k = 0. Ranking by the free detector before paying is safe for the paid ones: a rewrite the open detector rates as AI rarely passes GPTZero or Pangram. Quality is a time-weighted 7-day EMA of these scores. A validator without the proxy sends no humanizer jobs. The judge is the proxy's, or Claude Haiku 5.5 directly with `SN47_JUDGE=anthropic` (structured output, low effort; Haiku 5.5 does not accept a temperature setting).
+Rewrites not drawn for the judge score the 0.02 floor, as do rewrites that pass every gate with k = 0. Quality is a time-weighted 7-day EMA of these scores. A validator without the proxy sends no humanizer jobs. The judge is the proxy's, or Claude Haiku 5.5 directly with `SN47_JUDGE=anthropic` (structured output, low effort; Haiku 5.5 does not accept a temperature setting).
 
 **Improvement bar** (`humanizer_bar.py`, since 1.1.1): `e7` = mean 7-day humanizer quality of the top 3 humanizer miners; `bar = 0.90 x` the best `e7` seen so far, updated daily. It only rises, except that a detector version change (the proxy reports each detector's model id) resets it to the new `e7`. A rewrite at or above the bar earns `FAIR_PAY_MULT` (1.5x) its unit cost; below it, `HUMANIZER_BELOW_BAR_MULT` (0.25x). The humanizer pool is scaled by the share of full pay it earned over 24 h; the rest joins the unused budget (1 - B). The bar and that pay factor are in the public feed.
 

@@ -154,7 +154,7 @@ class FakeWorld:
         for a, b in self.SWAPS.items():
             out = re.sub(re.escape(a), b, out, flags=re.I)
         words = out.split(" ")
-        keep = lambda w: PLACEHOLDER.search(w) or NUMBER.search(w) or w.startswith("#")  # noqa: E731
+        keep = lambda w: PLACEHOLDER.search(w) or NUMBER.search(w) or w.startswith("#") or "*" in w  # noqa: E731  (markdown shape)
         for i, w in enumerate(words):
             lw = w.lower().strip(".,;:!?")
             if keep(w):

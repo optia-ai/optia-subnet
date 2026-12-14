@@ -93,6 +93,7 @@ class Config:
     # humanizer cost tiers (Dec 13 2026): free CPU checks on every candidate, the judge and the paid detectors only on
     # the day's best rewrites by open-detector score. Score = (detectors passed / (1 + paid detectors))^2 x readability/10.
     HUMANIZER_OPEN_DETECTOR: str = "raid"          # CPU, free, every candidate
+    HUMANIZER_OPEN_SCORED: bool = False            # 1.1.6: the open detector is logged only (no rank, not in k)
     HUMANIZER_PAID_TOP_DAY: str = "gptzero:25,pangram:5"   # paid detector: how many top rewrites a day it checks
     HUMANIZER_JUDGE_TOP_DAY: int = 100
     HUMANIZER_BATCH_S: float = 21600.0             # pending rewrites are ranked and finished every 6 h

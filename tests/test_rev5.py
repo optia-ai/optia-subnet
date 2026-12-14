@@ -44,7 +44,7 @@ def _state(miners: dict[int, list[str]], treasury: int | None = 9) -> ScoreState
 
 # ---------------- config and version ----------------
 def test_version_and_shares():
-    assert __version__ == "1.1.5" and PROTOCOL_VERSION == 2 and MIN_PROTOCOL == 1
+    assert __version__ == "1.1.6" and PROTOCOL_VERSION == 2 and MIN_PROTOCOL == 1
     sh = Config().shares()
     assert abs(sum(sh.values()) - 1) < 1e-9
     assert abs(sh["humanizer"] - 0.30) < 1e-9
@@ -162,7 +162,7 @@ def test_treasury_validation(tmp_path, hk, ck, cold_on_chain, status):
     rec = json.loads(open(tmp_path / "weights.jsonl").read().splitlines()[-1])
     assert rec["treasury_status"] == status and "B" in rec
     pub = json.load(open(tmp_path / "public" / "latest.json"))
-    assert pub["version"] == "1.1.5" and pub["paid"] is True       # 1.1.1 default: paid
+    assert pub["version"] == "1.1.6" and pub["paid"] is True       # 1.1.1 default: paid
 
 
 def test_shadow_mode_still_publishes(tmp_path):
@@ -288,6 +288,7 @@ def test_humanizer_scorer_end_to_end():
 def test_humanizer_tiers_judge_and_paid_only_on_the_top():
     cfg = Config()
     cfg.HUMANIZER_JUDGE_TOP_DAY, cfg.HUMANIZER_PAID_TOP_DAY, cfg.HUMANIZER_BATCH_S = 3, "gptzero:2,pangram:1", 86_400
+    cfg.HUMANIZER_OPEN_SCORED = True                                      # legacy mode: open detector ranks and counts
     panel = Panel(3)
     sc = HumanizerScorer(panel, Emb(), FakeJudge(), cfg)
     good = _rewrite(SRC)
@@ -317,7 +318,8 @@ def test_humanizer_cost_cap_skips_paid_calls(tmp_path):
                            "meaning": 0.9, "open": 0.9 - i / 10})
     fin = _final(sc)
     assert "gptzero" not in panel.calls and "pangram" not in panel.calls
-    assert fin[2].reason == "cost cap" and fin[2].score == FLOOR
+    capped = [f for f in fin.values() if f.reason == "cost cap"]          # 1.1.6: random draw, either one
+    assert len(capped) == 1 and capped[0].score == FLOOR
     assert meter.skipped and json.load(open(tmp_path / "costs.json"))["spent_usd"] <= 0.0006
 
 
