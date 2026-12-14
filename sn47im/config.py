@@ -96,6 +96,7 @@ class Config:
     HUMANIZER_OPEN_DETECTOR: str = "raid"          # CPU, free, every candidate
     HUMANIZER_OPEN_SCORED: bool = False            # 1.1.6: the open detector is logged only (no rank, not in k)
     HUMANIZER_PAID_TOP_DAY: str = "gptzero:25,pangram:5"   # paid detector: how many top rewrites a day it checks
+    HUMANIZER_PAID_WINDOW_WORDS: int = 150         # 1.1.9: paid detectors see a random passage this long (0 = whole)
     HUMANIZER_JUDGE_TOP_DAY: int = 100
     HUMANIZER_BATCH_S: float = 21600.0             # pending rewrites are ranked and finished every 6 h
     HUMANIZER_WORDS: int = 350                     # typical rewrite length, for cost estimates only

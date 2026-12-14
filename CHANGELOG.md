@@ -2,6 +2,12 @@
 
 Versions follow `MAJOR.MINOR.PATCH`. A change to the wire protocol bumps `PROTOCOL_VERSION` in `sn47im/__init__.py`; validators stop sending jobs to miners below it.
 
+## 1.1.9 (Dec 14 2026, validator cost)
+
+Validators: update and restart. Miners need nothing.
+
+- Paid detectors see one random passage of about 150 words, starting at a sentence, instead of the whole rewrite (`HUMANIZER_PAID_WINDOW_WORDS`, 0 = whole). Pangram bills by the word: about $0.08 a check instead of $0.20. The passage is picked when the check runs, so every part of a rewrite still has to read as human. The benchmark keeps scoring whole texts.
+
 ## 1.1.8 (Dec 14 2026, benchmark and public feed)
 
 Validators: update and restart (includes 1.1.6 and 1.1.7). Miners need nothing.

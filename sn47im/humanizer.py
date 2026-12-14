@@ -118,6 +118,31 @@ def plain_text(md: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", t).strip()
 
 
+_SENTENCE_END = re.compile(r"(?<=[.!?])\s+|\n+")
+
+
+def detector_window(text: str, words: int, rng: random.Random | None = None) -> str:
+    """1.1.9: a random passage of about `words` words, starting at a sentence, for a paid detector billed by the
+    word (Pangram is about $0.20 for a whole rewrite, about $0.08 for 150 words). Miners can't tell which passage
+    gets checked, so the whole rewrite still has to read as human. Texts under 1.3x `words` (or words <= 0) go
+    whole."""
+    if words <= 0 or len(text.split()) < 1.3 * words:
+        return text
+    sents = [s.strip() for s in _SENTENCE_END.split(text) if s.strip()]
+    counts = [len(s.split()) for s in sents]
+    tail = [sum(counts[i:]) for i in range(len(sents))]
+    starts = [i for i in range(len(sents)) if tail[i] >= words]
+    if not starts:
+        return text
+    i = (rng or random.SystemRandom()).choice(starts)
+    out, n = [], 0
+    while i < len(sents) and n < words:
+        out.append(sents[i])
+        n += counts[i]
+        i += 1
+    return " ".join(out)
+
+
 def _seq_distance(a: list, b: list) -> int:
     prev = list(range(len(b) + 1))
     for i, x in enumerate(a, 1):
@@ -602,11 +627,12 @@ class HumanizerScorer:
         for name, total in self.cfg.paid_top().items():
             q = self._quota(total, self._paid.get(name, 0), now)
             for i, (c, _) in enumerate(passed[:q]):
-                est = self.cfg.cost_per_100w(name) * len(plain_text(c["text"]).split()) / 100
+                sample = detector_window(plain_text(c["text"]), self.cfg.HUMANIZER_PAID_WINDOW_WORDS, self.rng)
+                est = self.cfg.cost_per_100w(name) * len(sample.split()) / 100
                 if not self._allow(f"detector_{name}", est):
                     break
                 try:
-                    d = await self.panel.detect(plain_text(c["text"]), [name])
+                    d = await self.panel.detect(sample, [name])
                     self.versions.update(d.versions)
                 except Exception as e:
                     log.warning("%s failed for uid %s: %r", name, c["uid"], e)

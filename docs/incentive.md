@@ -82,7 +82,9 @@ You get an AI-written draft (about 300 to 400 words) and return a rewrite. The r
 7. **Quality judge:** readability at least 7 out of 10, at most 1 point below the draft, and no changed facts. Facts are checkable ones: numbers, prices, dates, names, places, products, features, specs, guarantees, offers. Dropping stock phrases, filler or intensifiers is fine.
 8. **Paid detectors (the judged rewrites, best readability first):** GPTZero on 25 a day, Pangram on 5.
 
-Detectors see the plain words: markdown markers (`#`, `**`, `- `, links) are removed first, so formatting never changes a detector score.
+Detectors see the plain words: markdown markers (`#`, `**`, `- `, links) are removed first, so formatting never changes a detector score. Since 1.1.9 a paid detector sees one random passage of about 150 words, starting at a sentence (the whole text if it is under 195 words). Nobody knows in advance which passage, so every part of the rewrite has to read as human.
+
+The Optia validator runs Pangram only for now (15 a day, so k is out of 1: a pass scores readability / 10) until it adds a GPTZero key.
 
 ```
 score = (k / 2)^2 × readability / 10       k = paid detectors that rate it human (GPTZero, Pangram)
