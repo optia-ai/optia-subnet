@@ -27,7 +27,20 @@ OWNER, TREAS_CK, TREAS_HK = addr("owner"), addr("treasury-ck"), addr("treasury-h
 HOLD, SELL, DUMP, BIG = addr("holder"), addr("seller"), addr("dumper"), addr("big")
 
 
-def fixture(earned, stakes, owner=OWNER):
+def fixture(earned, stakes, owner=OWNER, grow=True):
+    """stakes are the levels a coldkey holds apart from its earnings. grow=True: every alpha earned stays staked on
+    top (the chain pays miner incentive as stake), so a holder does nothing; lower a level to model a sale."""
+    stakes = sorted(stakes, key=lambda x: int(x["block"]))
+    if grow:
+        blocks = sorted({int(x["block"]) for x in stakes} | {int(x["block"]) for x in earned})
+        out = []
+        for b in blocks:
+            levels = next((dict(x["stakes"]) for x in reversed(stakes) if int(x["block"]) <= b), {})
+            for x in earned:
+                if int(x["block"]) <= b:
+                    levels[x["coldkey"]] = levels.get(x["coldkey"], 0.0) + float(x["alpha"])
+            out.append({"block": b, "stakes": levels})
+        stakes = out
     return {"owner_coldkey": owner, "genesis_ts": WEEK_START - START * 12, "genesis_block": 0, "block_time": 12,
             "earned": earned, "stakes": stakes}
 
@@ -76,8 +89,13 @@ def test_seller_gets_less_than_holder_and_cap_at_half():
 def test_lowest_snapshot_counts():
     data = fixture([e(addr("h1"), SELL, 100)], [{"block": 0, "stakes": {SELL: 100}}])
     snaps = run(data)["snapshot_blocks"]
-    data["stakes"] += [{"block": snaps[2], "stakes": {SELL: 10}}, {"block": snaps[2] + 1, "stakes": {SELL: 100}}]
-    assert by_ck(run(data))[SELL]["retained_alpha"] == pytest.approx(10)
+    dip = fixture([e(addr("h1"), SELL, 100)], [{"block": 0, "stakes": {SELL: 100}}, {"block": snaps[2], "stakes": {SELL: 60}},
+                                                {"block": snaps[2] + 1, "stakes": {SELL: 100}}])
+    row = by_ck(run(dip))[SELL]                       # sold 40 of the 100 earned for one block, then bought back
+    assert row["kept"] == pytest.approx(0.6) and row["retained_alpha"] == pytest.approx(60)
+    deep = fixture([e(addr("h1"), SELL, 100)], [{"block": 0, "stakes": {SELL: 100}}, {"block": snaps[2], "stakes": {SELL: 10}},
+                                                 {"block": snaps[2] + 1, "stakes": {SELL: 100}}])
+    assert SELL not in by_ck(run(deep))               # kept under 50% at one check: no bonus
 
 
 def test_exclusions():
@@ -125,7 +143,8 @@ def test_outputs_written(tmp_path, monkeypatch, capsys):
     fx = tmp_path / "fx.json"
     fx.write_text(json.dumps(fixture([e(addr("h1"), HOLD, 100), e(addr("h2"), SELL, 100),
                                       e(TREAS_HK, TREAS_CK, 1000)],          # treasury inflow: cap 300, not binding
-                                     [{"block": 0, "stakes": {HOLD: 100, SELL: 50}}])))
+                                     [{"block": 0, "stakes": {HOLD: 100, SELL: 100}},
+                                      {"block": START + 600, "stakes": {HOLD: 100, SELL: 50}}])))   # SELL sells 50
     out = tmp_path / "out"
     rc = sr.main(["--fixture", str(fx), "--week", WEEK, "--out-dir", str(out)])
     assert rc == 0
@@ -143,7 +162,8 @@ def test_outputs_written(tmp_path, monkeypatch, capsys):
     assert j["week"] == WEEK and j["n_coldkeys"] == 2 and j["treasury_hotkey"] == TREAS_HK
     assert j["total_bonus_alpha"] == pytest.approx(22.5) and len(j["snapshot_blocks"]) == 6
     streaks = json.loads((out / "streaks.json").read_text())
-    assert streaks[WEEK][HOLD] == {"streak": 1, "retained": 100.0} and j["rows"][0]["rate"] == 0.15
+    assert streaks[WEEK][HOLD] == {"streak": 1, "kept": 1.0} and j["rows"][0]["rate"] == 0.15
+    assert j["rows"][1]["kept"] == pytest.approx(0.5) and len(j["check_blocks"]) == 7
 
     sh = (out / "transfers-2026-40.sh").read_text()
     assert sh.startswith("#!/usr/bin/env bash\nset -euo pipefail\n")
@@ -280,12 +300,11 @@ def test_loyalty_ramp_rises_to_30_percent():
 
 
 def test_loyalty_resets_when_they_sell():
-    # week 3 the lowest stake drops to 400, under half of week 2's 1000: back to 15%; week 4 holds again
+    # week 3 they sell 600 of their old stake (more than the week's earnings): no bonus, the streak ends
     res, _ = _run_weeks(_multi([1000, 1000, 400, 400, 400]), 5)
-    assert [r["rows"][0]["rate"] for r in res] == [0.15, 0.20, 0.15, 0.20, 0.25]
-    # selling less than half keeps the streak (but the bonus still follows the lower stake: min(earned, retained))
-    res, _ = _run_weeks(_multi([1000, 1000, 600]), 3)
-    assert [r["rows"][0]["rate"] for r in res] == [0.15, 0.20, 0.25]
+    assert [r["rows"][0]["rate"] if r["rows"] else None for r in res] == [0.15, 0.20, None, 0.15, 0.20]
+    # a sale on the very first block of a week is still seen (the base is the previous week's last block)
+    assert res[2]["rows"] == []
     # selling everything: no bonus that week and the streak ends
     res, _ = _run_weeks(_multi([1000, 0, 1000]), 3)
     assert res[1]["rows"] == [] and res[2]["rows"][0]["rate"] == 0.15
@@ -314,3 +333,33 @@ def test_loyalty_still_under_the_inflow_cap():
 def test_ramp_defaults_match_config():
     assert (CFG.STAKE_REWARD_RATE_START, CFG.STAKE_REWARD_RATE_STEP, CFG.STAKE_REWARD_RATE_MAX) == (0.15, 0.05, 0.30)
     assert (sr.RATE_START, sr.RATE_STEP, sr.RATE_MAX) == (0.15, 0.05, 0.30)
+
+
+# ---------------- 1.1.7: kept share of what was earned, strict tiers ----------------
+def test_new_miner_who_keeps_everything_gets_the_full_rate():
+    # no stake before the week; earns 100 in 7 steps; keeps it all (stake grows as it earns)
+    data = fixture([e(addr("n1"), HOLD, 100 / 7, block=START + 100 + i * (WEEK_BLOCKS // 7)) for i in range(7)], [])
+    row = sr.compute(sr.FileReader(data), WEEK, now=NOW)["rows"][0]
+    assert row["kept"] == 1.0 and row["rate"] == 0.15 and row["bonus_alpha"] == pytest.approx(15, abs=1e-4)
+
+
+def test_old_stake_cannot_hide_selling_the_weeks_earnings():
+    data = fixture([e(addr("b1"), BIG, 100)], [{"block": 0, "stakes": {BIG: 5000}},
+                                               {"block": START + 900, "stakes": {BIG: 4900}}])   # sells the 100 earned
+    assert run(data)["rows"] == []
+
+
+def test_selling_in_the_last_hour_is_caught():
+    data = fixture([e(addr("h1"), SELL, 100)], [{"block": 0, "stakes": {SELL: 100}},
+                                                {"block": END - 300, "stakes": {SELL: 0}}])     # sells all, 1 h left
+    res = run(data)
+    assert END - 1 in res["check_blocks"] and res["rows"] == []
+
+
+def test_strict_tiers():
+    assert sr.loyalty(100, 0.96, {"streak": 3}) == (4, pytest.approx(0.30))
+    assert sr.loyalty(100, 0.80, {"streak": 3}) == (1, 0.15)          # kept 80%: back to 15% (x kept)
+    assert sr.loyalty(100, 0.40, {"streak": 3}) == (0, 0.0)           # kept under half: nothing
+    assert sr.kept_share(100, 50, 0) == 0.0                            # sold old stake before earning anything
+    assert sr.kept_share(100, 100, 0) == 1.0
+    assert sr.kept_share(100, 175, 100) == 0.75

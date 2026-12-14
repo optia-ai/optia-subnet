@@ -2,14 +2,17 @@
 
 Rule (one ISO week, Monday 00:00 UTC to the next Monday 00:00 UTC, mapped to blocks [start_block, end_block)):
 - earned_alpha[coldkey]: miner incentive alpha its hotkeys earned on SN47 in the week.
-- retained_alpha[coldkey]: the LOWEST total SN47 stake the coldkey held (all hotkeys it stakes to on the
-  netuid) across 6 snapshot blocks inside the week.
-- bonus_alpha = rate * min(earned, retained), where rate is the coldkey's loyalty rate:
-  15% in its first qualifying week, +5 points for each consecutive qualifying week, at most 30%
-  (RATE_START / RATE_STEP / RATE_MAX). A qualifying week = earned > 0 and retained > 0. A week whose retained
-  stake is below 50% of the previous week's retained stake (RESET_BELOW: they sold) restarts at week 1, as does a
-  week after a week that did not qualify. Streaks persist in streaks.json next to the payouts; week W reads only
-  the record of week W-1, so re-running a week gives the same result.
+- kept share (1.1.7): did the coldkey keep what it earned? Its total SN47 stake at the block before the week starts
+  is the base. At each check block t (6 random snapshot blocks plus the week's last block, which closes the "sell in the
+  last hour" gap), kept(t) = (stake(t) - base) / alpha earned up to t, clamped to 0..1; before it has earned
+  anything, any drop below the base counts as 0 (selling old stake). kept = the LOWEST kept(t). Stake that grows
+  only counts what was earned, so an old stake can't hide selling each week's earnings.
+- bonus_alpha = rate * earned * kept. Strict tiers, to deter selling:
+    kept >= 95% (KEEP_FULL): the loyalty rate, 15% in the first week, +5 points per consecutive week, at most 30%
+    50% to 95%: back to the first-week rate (15%) x kept, and the streak restarts
+    under 50% (KEEP_MIN): no bonus, and the streak ends
+  Streaks persist in streaks.json next to the payouts; week W reads only the record of week W-1, so re-running a
+  week gives the same result. retained_alpha in the outputs = kept x earned.
 - Snapshot blocks: seed = sha256(hash of block end_block + 10). Block i is
   start + int(sha256(seed || i as 8 byte big endian)) % (end - start), duplicates skipped, until there are 6.
   Nobody knows the hash until after the week, so nobody can time a sale around the snapshots.
@@ -41,7 +44,9 @@ from pathlib import Path
 from typing import Iterable, Protocol
 
 RATE_START, RATE_STEP, RATE_MAX = 0.15, 0.05, 0.30   # loyalty ramp: 15%, 20%, 25%, then 30%
-RESET_BELOW = 0.5        # retained < 50% of last week's retained = sold: the streak restarts
+KEEP_FULL = 0.95         # kept at least 95% of what you earned: the loyalty rate and the streak goes on
+KEEP_MIN = 0.50          # kept under 50%: no bonus, the streak ends (between the two: 15% x kept, streak restarts)
+SELL_TOL = 0.001         # alpha: rounding tolerance when stake is compared with its base
 N_SNAPSHOTS = 6
 SEED_OFFSET = 10            # seed block = end_block + SEED_OFFSET
 DEFAULT_TEMPO = 360
@@ -55,6 +60,7 @@ class ChainReader(Protocol):
     def block_hash(self, block: int) -> str: ...
     def owner_coldkey(self) -> str: ...
     def earned(self, start_block: int, end_block: int) -> dict[str, tuple[str, float]]: ...
+    def earned_epochs(self, start_block: int, end_block: int) -> list[tuple[int, str, str, float]]: ...
     def stakes(self, block: int, coldkeys: Iterable[str] | None = None) -> dict[str, float]: ...
 
 
@@ -86,13 +92,12 @@ class FileReader:
     def owner_coldkey(self) -> str:
         return self.d.get("owner_coldkey", "")
 
+    def earned_epochs(self, start_block: int, end_block: int) -> list[tuple[int, str, str, float]]:
+        return [(int(e["block"]), e["hotkey"], e["coldkey"], float(e["alpha"])) for e in self.d.get("earned", [])
+                if start_block <= int(e["block"]) < end_block]
+
     def earned(self, start_block: int, end_block: int) -> dict[str, tuple[str, float]]:
-        out: dict[str, tuple[str, float]] = {}
-        for e in self.d.get("earned", []):
-            if start_block <= int(e["block"]) < end_block:
-                prev = out.get(e["hotkey"], ("", 0.0))[1]
-                out[e["hotkey"]] = (e["coldkey"], prev + float(e["alpha"]))
-        return out
+        return _sum_epochs(self.earned_epochs(start_block, end_block))
 
     def stakes(self, block: int, coldkeys: Iterable[str] | None = None) -> dict[str, float]:
         i = bisect_right(self._stake_blocks, block) - 1
@@ -182,7 +187,11 @@ class SubtensorReader:
         return str(self._meta(self.head()).get("owner_coldkey") or "")
 
     def earned(self, start_block: int, end_block: int) -> dict[str, tuple[str, float]]:
-        out: dict[str, tuple[str, float]] = {}
+        return _sum_epochs(self.earned_epochs(start_block, end_block))
+
+    def earned_epochs(self, start_block: int, end_block: int) -> list[tuple[int, str, str, float]]:
+        """(epoch block, hotkey, coldkey, miner alpha) for each epoch in [start, end)."""
+        out: list[tuple[int, str, str, float]] = []
         seen: set[int] = set()
         b = start_block
         while b < end_block:
@@ -191,7 +200,7 @@ class SubtensorReader:
             if start_block <= last <= b and last not in seen:
                 seen.add(last)
                 for hk, (ck, a) in epoch_miner_alpha(g).items():
-                    out[hk] = (ck, out.get(hk, ("", 0.0))[1] + a)
+                    out.append((last, hk, ck, a))
             nb = last + tempo + 1 if last + tempo + 1 > b else b + 12   # next epoch, or nudge if it is late
             if nb >= end_block:
                 if b < end_block - 1 and last + tempo < end_block:
@@ -212,6 +221,13 @@ class SubtensorReader:
             for ck, positions in (res or {}).items():
                 out[str(ck)] = sum(p.stake.rao / 1e9 for p in positions or [] if int(p.netuid) == self.netuid)
         return out
+
+
+def _sum_epochs(rows: Iterable[tuple[int, str, str, float]]) -> dict[str, tuple[str, float]]:
+    out: dict[str, tuple[str, float]] = {}
+    for _, hk, ck, a in rows:
+        out[hk] = (ck, out.get(hk, ("", 0.0))[1] + a)
+    return out
 
 
 def epoch_miner_alpha(g: dict) -> dict[str, tuple[str, float]]:
@@ -257,15 +273,25 @@ def prev_week(label: str) -> str:
     return f"{y}-W{w:02d}"
 
 
-def loyalty(earned: float, retained: float, prev: dict | None, *, start: float = RATE_START, step: float = RATE_STEP,
-            top: float = RATE_MAX, reset_below: float = RESET_BELOW) -> tuple[int, float]:
-    """(streak, rate) for one coldkey this week. prev = its record for the previous week, or None."""
-    if earned <= 0 or retained <= 0:
+def loyalty(earned: float, kept: float, prev: dict | None, *, start: float = RATE_START, step: float = RATE_STEP,
+            top: float = RATE_MAX) -> tuple[int, float]:
+    """(streak, rate) for one coldkey this week from its kept share. prev = its record for the previous week."""
+    if earned <= 0 or kept < KEEP_MIN:
         return 0, 0.0
-    streak = 1
-    if prev and int(prev.get("streak", 0)) > 0 and retained >= reset_below * float(prev.get("retained", 0.0)):
-        streak = int(prev["streak"]) + 1
+    if kept < KEEP_FULL:
+        return 1, start
+    streak = int(prev["streak"]) + 1 if prev and int(prev.get("streak", 0)) > 0 else 1
     return streak, min(top, start + step * (streak - 1))
+
+
+def kept_share(base: float, stake: float, earned_so_far: float) -> float:
+    """Share of the alpha earned so far that is still staked at one check block."""
+    growth = stake - base
+    if earned_so_far <= SELL_TOL:
+        return 1.0 if growth >= -SELL_TOL else 0.0
+    if growth >= earned_so_far - SELL_TOL:
+        return 1.0
+    return max(0.0, min(1.0, growth / earned_so_far))
 
 
 def last_full_week(now: datetime | None = None) -> str:
@@ -303,6 +329,7 @@ class Row:
     bonus_alpha: float
     streak: int = 0
     rate: float = 0.0
+    kept: float = 0.0
 
 
 def compute(reader: ChainReader, week: str, *, netuid: int = 47, treasury_hotkey: str = "",
@@ -328,26 +355,37 @@ def compute(reader: ChainReader, week: str, *, netuid: int = 47, treasury_hotkey
 
     earned: dict[str, float] = {}
     treasury_inflow = 0.0
-    for hk, (ck, a) in reader.earned(start_block, end_block).items():
+    epochs = reader.earned_epochs(start_block, end_block)
+    for _, hk, ck, a in epochs:
         if treasury_hotkey and hk == treasury_hotkey:
             treasury_inflow += max(0.0, a)
         if hk in skip_hk or ck in skip_ck or not ck or a <= 0:
             continue
         earned[ck] = earned.get(ck, 0.0) + a
+    mine = [(b, ck, a) for b, hk, ck, a in epochs if ck in earned and hk not in skip_hk and a > 0]
 
-    retained = {ck: math.inf for ck in earned}
-    for b in snaps:
-        st = reader.stakes(b, list(earned))
-        for ck in earned:
-            retained[ck] = min(retained[ck], max(0.0, st.get(ck, 0.0)))
+    cks = list(earned)
+    base = reader.stakes(start_block - 1, cks) if cks else {}   # last block of the previous week: no gap
+    checks = sorted(set(snaps) | {end_block - 1})       # the last block closes the "sell in the last hour" gap
+    kept = {ck: 1.0 for ck in earned}
+    for b in checks:
+        st = reader.stakes(b, cks) if cks else {}
+        so_far: dict[str, float] = {}
+        for eb, ck, a in mine:
+            if eb <= b:
+                so_far[ck] = so_far.get(ck, 0.0) + a
+        for ck in cks:
+            k = kept_share(base.get(ck, 0.0), st.get(ck, 0.0), so_far.get(ck, 0.0))
+            kept[ck] = min(kept[ck], k)
+    retained = {ck: kept[ck] * earned[ck] for ck in earned}
 
     start, step, top = ramp or (RATE_START, RATE_STEP, RATE_MAX)
     last = (history or {}).get(prev_week(week), {})
-    loyal = {ck: loyalty(earned[ck], retained[ck], last.get(ck), start=start, step=step, top=top) for ck in earned}
+    loyal = {ck: loyalty(earned[ck], kept[ck], last.get(ck), start=start, step=step, top=top) for ck in earned}
     if rate is not None:
         loyal = {ck: (s, rate if s else 0.0) for ck, (s, _) in loyal.items()}
-    streaks = {ck: {"streak": s, "retained": round(retained[ck], 6)} for ck, (s, _) in loyal.items() if s > 0}
-    raw = {ck: loyal[ck][1] * min(earned[ck], retained[ck]) for ck in earned}
+    streaks = {ck: {"streak": s, "kept": round(kept[ck], 6)} for ck, (s, _) in loyal.items() if s > 0}
+    raw = {ck: loyal[ck][1] * earned[ck] * kept[ck] for ck in earned}
     raw = {ck: v for ck, v in raw.items() if v >= min_alpha and v > 0}   # dust never takes budget
     total_raw = sum(raw.values())
     budgets = []
@@ -362,15 +400,15 @@ def compute(reader: ChainReader, week: str, *, netuid: int = 47, treasury_hotkey
     if budget is not None and total_raw > budget:
         scale = budget / total_raw if total_raw else 0.0
     rows = [Row(ck, round(earned[ck], 6), round(retained[ck], 6), _floor6(raw[ck] * scale), loyal[ck][0],
-                round(loyal[ck][1], 4)) for ck in raw]
+                round(loyal[ck][1], 4), round(kept[ck], 6)) for ck in raw]
     rows = [r for r in rows if r.bonus_alpha >= min_alpha and r.bonus_alpha > 0]
     rows.sort(key=lambda r: (-r.bonus_alpha, r.coldkey))
     return {
         "week": week, "netuid": netuid, "start_block": start_block, "end_block": end_block,
-        "snapshot_blocks": snaps, "seed_block": seed_block, "seed_hash": seed_hash,
+        "snapshot_blocks": snaps, "check_blocks": checks, "seed_block": seed_block, "seed_hash": seed_hash,
         "total_bonus_alpha": round(sum(r.bonus_alpha for r in rows), 6), "n_coldkeys": len(rows),
         "treasury_hotkey": treasury_hotkey, "max_ratio": top if rate is None else rate, "scale": round(scale, 9),
-        "ramp": {"start": start, "step": step, "max": top, "reset_below": RESET_BELOW},
+        "ramp": {"start": start, "step": step, "max": top, "keep_full": KEEP_FULL, "keep_min": KEEP_MIN},
         "streaks": streaks, "prev_week_found": bool(last),
         "max_total": max_total, "min_alpha": min_alpha, "treasury_inflow_alpha": round(treasury_inflow, 6),
         "inflow_cap": inflow_cap, "cap_alpha": None if cap is None else round(cap, 6), "uncapped_alpha": round(total_raw, 6),

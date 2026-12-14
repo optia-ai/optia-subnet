@@ -273,11 +273,25 @@ class Validator:
         return results
 
     def _pay(self, job: Job, scores) -> None:
-        """Fair-pay ledger: every passed job (valid, score > 0, not a copy) earns FAIR_PAY_MULT x its unit cost."""
+        """Fair-pay ledger: a passed job (valid, not a copy, score at least QUALITY_FLOOR) earns FAIR_PAY_MULT x its
+        unit cost x its score. 1.1.7: weak jobs no longer raise the budget B as much as good ones (a private report)."""
         units = job.samples if job.task == "answer" else 1
         for s in scores.values():
-            if s.valid and s.score > 0 and s.reason != "copy":
-                self.state.add_pay(job.task, units, self.cfg)
+            if s.valid and s.score >= self.cfg.QUALITY_FLOOR and s.reason != "copy":
+                self.state.add_pay(job.task, units, self.cfg, mult=self.cfg.FAIR_PAY_MULT * min(1.0, s.score))
+
+    def _humanizer_pay_slot(self, uid: int, t: float | None) -> bool:
+        """1.1.7: at most HUMANIZER_PAY_PER_MINER_DAY rewrites per miner per UTC day count toward the humanizer pay
+        factor, so miners sending many floor rewrites can't decide how far the pool shrinks (a private report)."""
+        day = time.strftime("%Y-%m-%d", time.gmtime(t or time.time()))
+        counts = getattr(self, "_hpay", None)
+        if counts is None or counts.get("day") != day:
+            counts = self._hpay = {"day": day}
+        n = counts.get(uid, 0)
+        if n >= self.cfg.HUMANIZER_PAY_PER_MINER_DAY:
+            return False
+        counts[uid] = n + 1
+        return True
 
     def _same_cluster(self, a: int, b: int) -> bool:
         ma, mb = self.state.miners.get(a), self.state.miners.get(b)
@@ -306,7 +320,8 @@ class Validator:
         self.bar.update(self.state, self.cfg, self.humanizer.versions)   # daily; at once on a detector change
         for c, js, row in done:
             self.state.record({js.uid: js}, set(), self.cfg, task="humanizer")
-            if js.valid and js.score > 0:   # below the improvement bar: 0.25x cost instead of 1.5x
+            if js.valid and js.score > 0 and self._humanizer_pay_slot(js.uid, c.get("t")):
+                # below the improvement bar: 0.25x cost instead of 1.5x
                 self.state.add_pay("humanizer", 1, self.cfg, mult=self.bar.mult(js.score, self.cfg))
             self._log_humanizer(c["job"], c["kind"], {js.uid: js}, [row], {js.uid: c["text"]})
         if done:

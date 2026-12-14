@@ -6,11 +6,13 @@ The full formulas are in [`../DESIGN.md`](../DESIGN.md) sections 4 to 6. This pa
 
 **Every week, miners who keep the SN47 alpha they earned staked get a bonus of up to 30%, starting at 15% and rising 5 points each week you keep holding, paid as SN47 stake.**
 
-- Bonus = your rate × the smaller of (alpha you earned that week, the lowest SN47 stake your coldkey held that week).
-- Your rate: 15% in your first week, 20% in the second week in a row, 25% in the third, 30% from the fourth on.
-- If your lowest stake in a week is under half of last week's, you sold: your rate goes back to 15%. A week with no earnings or no stake also ends the streak.
-- Example at 30%: earned 100 and kept it all: +30. Kept 50: +15. Sold it all: 0.
-- "Lowest stake" is checked at 6 random blocks inside the week. The blocks come from a block hash after the week ends, so nobody can time a sale around them.
+- Bonus = your rate × the alpha you earned that week × your **kept share**.
+- **Kept share:** how much of what you earned is still staked on SN47. Your stake just before the week starts is the base. At each check, kept = (stake now − base) ÷ alpha earned so far, between 0% and 100%. Your kept share is the lowest of the checks. Holding needs no action: miner rewards land as stake.
+- **Checks:** 6 random blocks inside the week, picked from a block hash after the week ends so nobody can time a sale around them, plus the week's last block.
+- **Your rate:** 15% in your first week, 20% in the second week in a row, 25% in the third, 30% from the fourth on, as long as you keep at least 95%.
+- **Selling:** kept 50% to 95%: 15% × kept share, and your streak restarts. Kept under 50%: no bonus, and the streak ends. Selling stake you held before the week counts too: an older stake can't cover selling new earnings.
+- Example at 30%: earned 100 and kept it all: +30. Kept 80: +12 (15% × 80), back to week 1. Kept 40 or sold it all: 0.
+- New miners: a first week where you keep everything earns the full 15%, however late in the week you start.
 - Weeks run Monday 00:00 UTC to Monday 00:00 UTC. Payouts are sent as stake to your coldkey after the week closes.
 - **The first week runs Monday Dec 14 to Monday Dec 21 2026**, paid that Monday.
 - Counted per coldkey across all your hotkeys on SN47.
@@ -35,7 +37,7 @@ Data tasks share 70%, the humanizer 30%. The share of a pool with no qualifying 
 
 Miners are paid for the work they do, not a fixed slice of emission.
 
-- Each passed job earns 1.5× its unit cost: answer $0.020, serp $0.002, keywords $0.001, backlinks $0.003, signals $0.003, local $0.002, humanizer $0.008.
+- Each passed job earns 1.5× its unit cost × its score: answer $0.020, serp $0.002, keywords $0.001, backlinks $0.003, signals $0.003, local $0.002, humanizer $0.008. Jobs scoring under 0.35 earn none (since 1.1.7).
 - Fair pay over the last 24 h is converted to alpha at the pool's average price over the last hour.
 - **B** = fair pay ÷ the value of the miner slot, kept between 20% and 100%.
 - B is what outside miners share, split into the pools above by score.

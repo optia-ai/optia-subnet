@@ -6,9 +6,9 @@ Scoring and protocol changes are listed here at least 7 days before they ship, s
 
 **Miners are paid from tonight (Dec 13 2026, release 1.1.1). Every miner who keeps the alpha they earn staked on SN47 gets a weekly bonus of up to 30%, starting at 15% and rising 5 points each week you keep holding, paid as SN47 stake. The first stake-reward week is Mon Dec 14 to Sun Dec 20; it pays on Mon Dec 21.**
 
-- 15% in week 1, 20% in week 2, 25% in week 3, 30% from week 4. Sell more than half and it restarts at 15%.
-- Kept it all: the full rate. Kept half: half the bonus. Sold it all: 0.
-- Measured per coldkey at 6 random blocks each week, picked after the week ends.
+- 15% in week 1, 20% in week 2, 25% in week 3, 30% from week 4, while you keep at least 95% of what you earn.
+- Kept 50% to 95%: 15% × the share you kept, and the streak restarts. Kept under 50%: no bonus, the streak ends.
+- Measured per coldkey: the growth of your SN47 stake against what you earned so far, at 6 random blocks (picked after the week ends) and the week's last block. Selling older stake counts too. A new miner who keeps everything gets the full rate from day one (1.1.7).
 - Details: [docs/incentive.md](docs/incentive.md#stake-rewards-hold-your-alpha-earn-up-to-30-more).
 
 ## Live now

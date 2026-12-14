@@ -80,6 +80,7 @@ class Config:
     # humanizer (rev 3 section 4)
     HUMANIZER_MAX_SCORED_DAY: int = 500    # rewrites per day sent to the commercial detectors and the judge
     HUMANIZER_PACE_BURST: int = 40         # paced budget: share of the UTC day gone x the day's max, plus this
+    HUMANIZER_PAY_PER_MINER_DAY: int = 20  # rewrites per miner per UTC day that count toward the pool's pay factor
     MIN_ACTIVE_JOBS_HUMANIZER: int = 4
     HUMANIZER_EMA_DAYS: float = 7.0
     # improvement ratchet: full fair pay only for rewrites at or above the bar; the bar is BAR_FRACTION of the best

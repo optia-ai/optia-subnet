@@ -156,15 +156,16 @@ def _cpc_close(a: float | None, b: float | None) -> float:
 
 
 def _numbers_close(m, p) -> float | None:
-    """How close my volume, AI volume and CPC are to one peer's, over the numbers that peer reports
-    (weights 0.6 / 0.2 / 0.2, renormalised). None when the peer reports none: it can't confirm or contradict mine."""
+    """How close my volume, AI volume and CPC are to one peer's, over the numbers we BOTH report (weights
+    0.6 / 0.2 / 0.2, renormalised). None when we share none: one side's number can't confirm or contradict the
+    other's. 1.1.7: a missing number costs completeness only, so one unconfirmed number never zeroes a peer."""
     parts = []
-    if p.volume is not None:
+    if p.volume is not None and m.volume is not None:
         parts.append((0.6, _log_close(m.volume, p.volume)))
-    if p.ai_volume is not None:
+    if p.ai_volume is not None and m.ai_volume is not None:
         parts.append((0.2, _log_close(m.ai_volume, p.ai_volume)))
-    if p.cpc is not None:
-        parts.append((0.2, 0.0 if m.cpc is None else _cpc_close(m.cpc, p.cpc)))
+    if p.cpc is not None and m.cpc is not None:
+        parts.append((0.2, _cpc_close(m.cpc, p.cpc)))
     if not parts:
         return None
     return sum(w * v for w, v in parts) / sum(w for w, _ in parts)
@@ -231,12 +232,14 @@ def _score_backlinks(uid, r, others, verified, verified_domains) -> tuple[float,
     return (0.45 * p + 0.30 * coverage + 0.10 * counts) / 0.85, dict(precision=prec, coverage=coverage, counts=counts)
 
 
-def _score_local(uid, r, others, ref) -> tuple[float, dict]:
+def _score_local(uid, r, others, ref, asked: bool = True) -> tuple[float, dict]:
+    """asked: the job names a business (params.business). 1.1.7: when it doesn't, the business field is ignored for
+    everyone, so sending one nobody asked for neither helps its sender nor hurts the miners who leave it out."""
     pack = _best([_overlap_score(_names(r.pack[:10]), _names(o.pack[:10]), 0.7) for o in others])
     if ref:
         pack = 0.5 * pack + 0.5 * _overlap_score(_names(r.pack[:10]), _names(ref.pack[:10]), 0.7)
-    b = r.business
-    obs = [o.business for o in others if o.business] + ([ref.business] if ref and ref.business else [])
+    b = r.business if asked else None
+    obs = ([o.business for o in others if o.business] + ([ref.business] if ref and ref.business else [])) if asked else []
     if b and obs:
         def match(o: Place) -> float:
             rating = float(b.rating is not None and o.rating is not None and abs(b.rating - o.rating) <= 0.15)
@@ -364,7 +367,7 @@ def score_task(job: Job, results: list[MinerResult], ref: Payload | None = None,
         elif job.task == "backlinks":
             s, parts = _score_backlinks(uid, r, others, verified, vdomains)
         elif job.task == "local":
-            s, parts = _score_local(uid, r, others, ref_r)
+            s, parts = _score_local(uid, r, others, ref_r, asked=bool(job.params.get("business")))
         else:
             s, parts = _score_signals(uid, r, others, verified, verified_ok)
         speed = speed_score(lat.get(uid, job.deadline_s), cfg.speed_target(job.task), job.deadline_s)

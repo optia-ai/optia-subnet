@@ -2,6 +2,16 @@
 
 Versions follow `MAJOR.MINOR.PATCH`. A change to the wire protocol bumps `PROTOCOL_VERSION` in `sn47im/__init__.py`; validators stop sending jobs to miners below it.
 
+## 1.1.7 (Dec 14 2026, validator and stake rewards)
+
+Validators: update and restart (includes 1.1.6). Miners need nothing. Fixes from a private miner report (thank you to the reporter).
+
+- Keywords: volume, AI volume and CPC are compared only where both miners report them. A missing number costs completeness only, so one unconfirmed number (real or invented) no longer zeroes the other miners on the job. Fixes a side effect of 1.1.5.
+- Local: the business field is scored only when the job names a business (`params.business`). Sending one nobody asked for no longer helps its sender or lowers the others.
+- Fair pay: a passed job adds 1.5x its unit cost x its score to the budget, and jobs scoring under QUALITY_FLOOR (0.35) add nothing. Weak jobs no longer raise B as much as good ones.
+- Humanizer: at most `HUMANIZER_PAY_PER_MINER_DAY` (20) rewrites per miner per UTC day count toward the pool's pay factor, so volume alone doesn't decide how far the pool shrinks.
+- Stake rewards: bonus = rate x earned x kept share, where kept share = (stake now - stake before the week) / alpha earned so far, lowest over 6 random blocks plus the week's last block. A new miner who keeps everything gets the full rate. Strict tiers: at least 95% kept keeps the streak; 50% to 95% pays 15% x kept and restarts it; under 50% pays nothing. Selling older stake counts too, and a sale in the last hour of the week is caught by the last-block check.
+
 ## 1.1.6 (Dec 14 2026, validator and detector proxy)
 
 Validators: update and restart. The detector proxy updates too (new judge prompt). Miners need nothing, but should keep the draft's markdown shape. Fixes from a private miner report (thank you to the reporter).
