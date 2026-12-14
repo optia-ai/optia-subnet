@@ -2,6 +2,13 @@
 
 Versions follow `MAJOR.MINOR.PATCH`. A change to the wire protocol bumps `PROTOCOL_VERSION` in `sn47im/__init__.py`; validators stop sending jobs to miners below it.
 
+## 1.1.3 (Dec 14 2026, data only)
+
+No code change. Validators pick up the new prompts on restart; miners need nothing.
+
+- data/index_prompts.jsonl: 36 to 515 buyer questions across 30+ industries in US, MX, CO, BR, GB, CA and ES, each with 3 to 7 competing brands (generated with scripts/expand_index.py, deduped, domains checked).
+- data/local_prompts.jsonl: 12 to 138 Maps queries across 12 US and 8 MX cities.
+
 ## 1.1.2 (Dec 13 2026, docs only)
 
 No code change; nothing for miners or validators to update.

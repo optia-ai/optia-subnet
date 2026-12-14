@@ -11,3 +11,129 @@
 {"task": "local", "prompt": "abogado laboral Guadalajara", "location": "MX", "language": "es", "city": "Guadalajara"}
 {"task": "local", "prompt": "gimnasio en Monterrey", "location": "MX", "language": "es", "city": "Monterrey"}
 {"task": "local", "prompt": "restaurante de mariscos Cancún", "location": "MX", "language": "es", "city": "Cancún"}
+{"task": "local", "prompt": "dentist Denver", "location": "US", "language": "en", "city": "Denver"}
+{"task": "local", "prompt": "dentist Chicago", "location": "US", "language": "en", "city": "Chicago"}
+{"task": "local", "prompt": "dentist Phoenix", "location": "US", "language": "en", "city": "Phoenix"}
+{"task": "local", "prompt": "dentist Atlanta", "location": "US", "language": "en", "city": "Atlanta"}
+{"task": "local", "prompt": "emergency plumber Seattle", "location": "US", "language": "en", "city": "Seattle"}
+{"task": "local", "prompt": "emergency plumber Nashville", "location": "US", "language": "en", "city": "Nashville"}
+{"task": "local", "prompt": "emergency plumber Denver", "location": "US", "language": "en", "city": "Denver"}
+{"task": "local", "prompt": "emergency plumber San Diego", "location": "US", "language": "en", "city": "San Diego"}
+{"task": "local", "prompt": "personal injury lawyer Atlanta", "location": "US", "language": "en", "city": "Atlanta"}
+{"task": "local", "prompt": "personal injury lawyer Phoenix", "location": "US", "language": "en", "city": "Phoenix"}
+{"task": "local", "prompt": "personal injury lawyer Houston", "location": "US", "language": "en", "city": "Houston"}
+{"task": "local", "prompt": "personal injury lawyer Austin TX", "location": "US", "language": "en", "city": "Austin"}
+{"task": "local", "prompt": "roofing contractor Phoenix", "location": "US", "language": "en", "city": "Phoenix"}
+{"task": "local", "prompt": "roofing contractor Houston", "location": "US", "language": "en", "city": "Houston"}
+{"task": "local", "prompt": "roofing contractor Austin TX", "location": "US", "language": "en", "city": "Austin"}
+{"task": "local", "prompt": "roofing contractor Chicago", "location": "US", "language": "en", "city": "Chicago"}
+{"task": "local", "prompt": "HVAC repair Austin TX", "location": "US", "language": "en", "city": "Austin"}
+{"task": "local", "prompt": "HVAC repair San Diego", "location": "US", "language": "en", "city": "San Diego"}
+{"task": "local", "prompt": "HVAC repair Seattle", "location": "US", "language": "en", "city": "Seattle"}
+{"task": "local", "prompt": "HVAC repair Atlanta", "location": "US", "language": "en", "city": "Atlanta"}
+{"task": "local", "prompt": "vet clinic Austin TX", "location": "US", "language": "en", "city": "Austin"}
+{"task": "local", "prompt": "vet clinic Denver", "location": "US", "language": "en", "city": "Denver"}
+{"task": "local", "prompt": "vet clinic Nashville", "location": "US", "language": "en", "city": "Nashville"}
+{"task": "local", "prompt": "vet clinic Phoenix", "location": "US", "language": "en", "city": "Phoenix"}
+{"task": "local", "prompt": "med spa Dallas", "location": "US", "language": "en", "city": "Dallas"}
+{"task": "local", "prompt": "med spa Boston", "location": "US", "language": "en", "city": "Boston"}
+{"task": "local", "prompt": "med spa Atlanta", "location": "US", "language": "en", "city": "Atlanta"}
+{"task": "local", "prompt": "med spa Nashville", "location": "US", "language": "en", "city": "Nashville"}
+{"task": "local", "prompt": "CPA firm Seattle", "location": "US", "language": "en", "city": "Seattle"}
+{"task": "local", "prompt": "CPA firm Dallas", "location": "US", "language": "en", "city": "Dallas"}
+{"task": "local", "prompt": "CPA firm Austin TX", "location": "US", "language": "en", "city": "Austin"}
+{"task": "local", "prompt": "real estate agent Atlanta", "location": "US", "language": "en", "city": "Atlanta"}
+{"task": "local", "prompt": "real estate agent Denver", "location": "US", "language": "en", "city": "Denver"}
+{"task": "local", "prompt": "real estate agent Houston", "location": "US", "language": "en", "city": "Houston"}
+{"task": "local", "prompt": "real estate agent Nashville", "location": "US", "language": "en", "city": "Nashville"}
+{"task": "local", "prompt": "auto repair shop Atlanta", "location": "US", "language": "en", "city": "Atlanta"}
+{"task": "local", "prompt": "auto repair shop Nashville", "location": "US", "language": "en", "city": "Nashville"}
+{"task": "local", "prompt": "auto repair shop Dallas", "location": "US", "language": "en", "city": "Dallas"}
+{"task": "local", "prompt": "auto repair shop Houston", "location": "US", "language": "en", "city": "Houston"}
+{"task": "local", "prompt": "electrician Boston", "location": "US", "language": "en", "city": "Boston"}
+{"task": "local", "prompt": "electrician Austin TX", "location": "US", "language": "en", "city": "Austin"}
+{"task": "local", "prompt": "electrician Miami", "location": "US", "language": "en", "city": "Miami"}
+{"task": "local", "prompt": "electrician Denver", "location": "US", "language": "en", "city": "Denver"}
+{"task": "local", "prompt": "family law attorney Chicago", "location": "US", "language": "en", "city": "Chicago"}
+{"task": "local", "prompt": "family law attorney Denver", "location": "US", "language": "en", "city": "Denver"}
+{"task": "local", "prompt": "family law attorney Nashville", "location": "US", "language": "en", "city": "Nashville"}
+{"task": "local", "prompt": "family law attorney Phoenix", "location": "US", "language": "en", "city": "Phoenix"}
+{"task": "local", "prompt": "chiropractor Atlanta", "location": "US", "language": "en", "city": "Atlanta"}
+{"task": "local", "prompt": "chiropractor Boston", "location": "US", "language": "en", "city": "Boston"}
+{"task": "local", "prompt": "chiropractor San Diego", "location": "US", "language": "en", "city": "San Diego"}
+{"task": "local", "prompt": "chiropractor Chicago", "location": "US", "language": "en", "city": "Chicago"}
+{"task": "local", "prompt": "pest control Houston", "location": "US", "language": "en", "city": "Houston"}
+{"task": "local", "prompt": "pest control Dallas", "location": "US", "language": "en", "city": "Dallas"}
+{"task": "local", "prompt": "pest control Denver", "location": "US", "language": "en", "city": "Denver"}
+{"task": "local", "prompt": "pest control Boston", "location": "US", "language": "en", "city": "Boston"}
+{"task": "local", "prompt": "moving company Seattle", "location": "US", "language": "en", "city": "Seattle"}
+{"task": "local", "prompt": "moving company Chicago", "location": "US", "language": "en", "city": "Chicago"}
+{"task": "local", "prompt": "moving company Phoenix", "location": "US", "language": "en", "city": "Phoenix"}
+{"task": "local", "prompt": "moving company Denver", "location": "US", "language": "en", "city": "Denver"}
+{"task": "local", "prompt": "hair salon Houston", "location": "US", "language": "en", "city": "Houston"}
+{"task": "local", "prompt": "hair salon San Diego", "location": "US", "language": "en", "city": "San Diego"}
+{"task": "local", "prompt": "hair salon Dallas", "location": "US", "language": "en", "city": "Dallas"}
+{"task": "local", "prompt": "hair salon Atlanta", "location": "US", "language": "en", "city": "Atlanta"}
+{"task": "local", "prompt": "Italian restaurant San Diego", "location": "US", "language": "en", "city": "San Diego"}
+{"task": "local", "prompt": "Italian restaurant Denver", "location": "US", "language": "en", "city": "Denver"}
+{"task": "local", "prompt": "Italian restaurant Atlanta", "location": "US", "language": "en", "city": "Atlanta"}
+{"task": "local", "prompt": "Italian restaurant Austin TX", "location": "US", "language": "en", "city": "Austin"}
+{"task": "local", "prompt": "yoga studio Seattle", "location": "US", "language": "en", "city": "Seattle"}
+{"task": "local", "prompt": "yoga studio San Diego", "location": "US", "language": "en", "city": "San Diego"}
+{"task": "local", "prompt": "yoga studio Nashville", "location": "US", "language": "en", "city": "Nashville"}
+{"task": "local", "prompt": "yoga studio Phoenix", "location": "US", "language": "en", "city": "Phoenix"}
+{"task": "local", "prompt": "daycare San Diego", "location": "US", "language": "en", "city": "San Diego"}
+{"task": "local", "prompt": "daycare Atlanta", "location": "US", "language": "en", "city": "Atlanta"}
+{"task": "local", "prompt": "daycare Dallas", "location": "US", "language": "en", "city": "Dallas"}
+{"task": "local", "prompt": "daycare Chicago", "location": "US", "language": "en", "city": "Chicago"}
+{"task": "local", "prompt": "orthodontist Houston", "location": "US", "language": "en", "city": "Houston"}
+{"task": "local", "prompt": "orthodontist Dallas", "location": "US", "language": "en", "city": "Dallas"}
+{"task": "local", "prompt": "orthodontist Phoenix", "location": "US", "language": "en", "city": "Phoenix"}
+{"task": "local", "prompt": "orthodontist Seattle", "location": "US", "language": "en", "city": "Seattle"}
+{"task": "local", "prompt": "dentista en Querétaro", "location": "MX", "language": "es", "city": "Querétaro"}
+{"task": "local", "prompt": "dentista en Tijuana", "location": "MX", "language": "es", "city": "Tijuana"}
+{"task": "local", "prompt": "dentista en Mérida", "location": "MX", "language": "es", "city": "Mérida"}
+{"task": "local", "prompt": "dentista en Guadalajara", "location": "MX", "language": "es", "city": "Guadalajara"}
+{"task": "local", "prompt": "abogado laboral en Tijuana", "location": "MX", "language": "es", "city": "Tijuana"}
+{"task": "local", "prompt": "abogado laboral en Polanco CDMX", "location": "MX", "language": "es", "city": "Ciudad de México"}
+{"task": "local", "prompt": "abogado laboral en Guadalajara", "location": "MX", "language": "es", "city": "Guadalajara"}
+{"task": "local", "prompt": "abogado laboral en Querétaro", "location": "MX", "language": "es", "city": "Querétaro"}
+{"task": "local", "prompt": "gimnasio en Guadalajara", "location": "MX", "language": "es", "city": "Guadalajara"}
+{"task": "local", "prompt": "gimnasio en Polanco CDMX", "location": "MX", "language": "es", "city": "Ciudad de México"}
+{"task": "local", "prompt": "gimnasio en Querétaro", "location": "MX", "language": "es", "city": "Querétaro"}
+{"task": "local", "prompt": "restaurante de mariscos en Tijuana", "location": "MX", "language": "es", "city": "Tijuana"}
+{"task": "local", "prompt": "restaurante de mariscos en Mérida", "location": "MX", "language": "es", "city": "Mérida"}
+{"task": "local", "prompt": "restaurante de mariscos en Cancún", "location": "MX", "language": "es", "city": "Cancún"}
+{"task": "local", "prompt": "restaurante de mariscos en Monterrey", "location": "MX", "language": "es", "city": "Monterrey"}
+{"task": "local", "prompt": "veterinaria en Polanco CDMX", "location": "MX", "language": "es", "city": "Ciudad de México"}
+{"task": "local", "prompt": "veterinaria en Querétaro", "location": "MX", "language": "es", "city": "Querétaro"}
+{"task": "local", "prompt": "veterinaria en Monterrey", "location": "MX", "language": "es", "city": "Monterrey"}
+{"task": "local", "prompt": "veterinaria en Mérida", "location": "MX", "language": "es", "city": "Mérida"}
+{"task": "local", "prompt": "contador en Tijuana", "location": "MX", "language": "es", "city": "Tijuana"}
+{"task": "local", "prompt": "contador en Puebla", "location": "MX", "language": "es", "city": "Puebla"}
+{"task": "local", "prompt": "contador en Mérida", "location": "MX", "language": "es", "city": "Mérida"}
+{"task": "local", "prompt": "contador en Monterrey", "location": "MX", "language": "es", "city": "Monterrey"}
+{"task": "local", "prompt": "plomero en Polanco CDMX", "location": "MX", "language": "es", "city": "Ciudad de México"}
+{"task": "local", "prompt": "plomero en Querétaro", "location": "MX", "language": "es", "city": "Querétaro"}
+{"task": "local", "prompt": "plomero en Guadalajara", "location": "MX", "language": "es", "city": "Guadalajara"}
+{"task": "local", "prompt": "plomero en Puebla", "location": "MX", "language": "es", "city": "Puebla"}
+{"task": "local", "prompt": "clínica de estética en Puebla", "location": "MX", "language": "es", "city": "Puebla"}
+{"task": "local", "prompt": "clínica de estética en Cancún", "location": "MX", "language": "es", "city": "Cancún"}
+{"task": "local", "prompt": "clínica de estética en Tijuana", "location": "MX", "language": "es", "city": "Tijuana"}
+{"task": "local", "prompt": "clínica de estética en Guadalajara", "location": "MX", "language": "es", "city": "Guadalajara"}
+{"task": "local", "prompt": "agencia inmobiliaria en Monterrey", "location": "MX", "language": "es", "city": "Monterrey"}
+{"task": "local", "prompt": "agencia inmobiliaria en Cancún", "location": "MX", "language": "es", "city": "Cancún"}
+{"task": "local", "prompt": "agencia inmobiliaria en Guadalajara", "location": "MX", "language": "es", "city": "Guadalajara"}
+{"task": "local", "prompt": "agencia inmobiliaria en Puebla", "location": "MX", "language": "es", "city": "Puebla"}
+{"task": "local", "prompt": "taller mecánico en Guadalajara", "location": "MX", "language": "es", "city": "Guadalajara"}
+{"task": "local", "prompt": "taller mecánico en Tijuana", "location": "MX", "language": "es", "city": "Tijuana"}
+{"task": "local", "prompt": "taller mecánico en Puebla", "location": "MX", "language": "es", "city": "Puebla"}
+{"task": "local", "prompt": "taller mecánico en Querétaro", "location": "MX", "language": "es", "city": "Querétaro"}
+{"task": "local", "prompt": "ortodoncista en Puebla", "location": "MX", "language": "es", "city": "Puebla"}
+{"task": "local", "prompt": "ortodoncista en Querétaro", "location": "MX", "language": "es", "city": "Querétaro"}
+{"task": "local", "prompt": "ortodoncista en Cancún", "location": "MX", "language": "es", "city": "Cancún"}
+{"task": "local", "prompt": "ortodoncista en Polanco CDMX", "location": "MX", "language": "es", "city": "Ciudad de México"}
+{"task": "local", "prompt": "escuela de inglés en Querétaro", "location": "MX", "language": "es", "city": "Querétaro"}
+{"task": "local", "prompt": "escuela de inglés en Cancún", "location": "MX", "language": "es", "city": "Cancún"}
+{"task": "local", "prompt": "escuela de inglés en Polanco CDMX", "location": "MX", "language": "es", "city": "Ciudad de México"}
+{"task": "local", "prompt": "escuela de inglés en Puebla", "location": "MX", "language": "es", "city": "Puebla"}
