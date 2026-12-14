@@ -177,7 +177,8 @@ def validator_start(a) -> int:
     seed = os.path.join(DATA, "humanizer_seed.jsonl")
     v = Validator(keypair=kp, chain=chain,
                   jobs=JobFactory(load_index(a.index), ClientQueue(), local_rows=load_index(local) if os.path.exists(local) else [],
-                                  humanize=HumanizeSource(load_index(seed) if os.path.exists(seed) else [])),
+                                  humanize=HumanizeSource(load_index(seed) if os.path.exists(seed) else []),
+                                  sched_path=os.path.join(a.state_dir, "schedule.json")),
                   transport=HttpTransport(kp), spot_worker=None if a.no_spot else ApiWorker(), state_dir=a.state_dir,
                   humanizer=production_scorer(CFG, kp))
     logging.info("validator %s, version %s, %s", kp.ss58_address, __version__,

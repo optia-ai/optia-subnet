@@ -250,7 +250,7 @@ class Validator:
         scores, copies, rows = await self.humanizer.score(job, results, self._same_cluster)
         self.state.record(scores, copies, self.cfg, task="humanizer")
         self._log_humanizer(job.job_id, job.kind, scores, rows, {})
-        return {"job": job.job_id, "task": "humanizer", "kind": job.kind, "engine": job.engine,
+        return {"job": job.job_id, "task": "humanizer", "kind": job.kind, "engine": job.engine, "sched_key": job.sched_key,
                 "scores": {u: round(sc.score, 3) for u, sc in scores.items()}, "copies": sorted(copies),
                 "pending": len(results) - len(scores)}
 
@@ -308,7 +308,7 @@ class Validator:
         self.state.record(scores, copies, self.cfg, task=job.task)
         self._pay(job, scores)
         self._log_data(job, results, scores, verified)
-        return {"job": job.job_id, "task": job.task, "kind": job.kind, "engine": job.engine,
+        return {"job": job.job_id, "task": job.task, "kind": job.kind, "engine": job.engine, "sched_key": job.sched_key,
                 "scores": {u: round(s.score, 3) for u, s in scores.items()}, "copies": sorted(copies)}
 
     def _spot_cost(self, job: Job) -> float:
@@ -354,7 +354,7 @@ class Validator:
         now = time.time()
         with open(os.path.join(self.state_dir, "scores.jsonl"), "a") as f:
             for uid, s in scores.items():
-                f.write(json.dumps({"t": now, "job": job.job_id, "task": job.task, "kind": job.kind, "engine": job.engine,
+                f.write(json.dumps({"t": now, "job": job.job_id, "task": job.task, "kind": job.kind, "engine": job.engine, "sched_key": job.sched_key,
                                     "uid": uid, "score": round(s.score, 4), "valid": s.valid, "reason": s.reason, "parts": s.parts}) + "\n")
         # product data for Optia: the full result of every valid miner, plus which evidence URLs checked out
         with open(os.path.join(self.state_dir, "data.jsonl"), "a") as f:
@@ -363,7 +363,7 @@ class Validator:
                 if not (s and s.valid and r.payload) or s.reason == "copy":
                     continue
                 res = getattr(r.payload, {"serp": "serp_result"}.get(job.task, job.task))
-                f.write(json.dumps({"t": now, "job": job.job_id, "task": job.task, "kind": job.kind, "query": job.prompt,
+                f.write(json.dumps({"t": now, "job": job.job_id, "task": job.task, "kind": job.kind, "sched_key": job.sched_key, "query": job.prompt,
                                     "engine": job.engine, "params": job.params, "location": job.location, "language": job.language,
                                     "uid": r.uid, "score": round(s.score, 4), "result": res.model_dump(mode="json") if res else None,
                                     "verified": {u: v for u, v in verified.items()}}, ensure_ascii=False) + "\n")
@@ -387,14 +387,14 @@ class Validator:
         self.state.record(scores, copies, self.cfg)
         self._pay(job, scores)
         self._log(job, results, scores, ref)
-        return {"job": job.job_id, "kind": job.kind, "engine": job.engine,
+        return {"job": job.job_id, "kind": job.kind, "engine": job.engine, "sched_key": job.sched_key,
                 "scores": {u: round(s.score, 3) for u, s in scores.items()}, "copies": sorted(copies)}
 
     def _log(self, job: Job, results: list[MinerResult], scores, ref) -> None:
         now = time.time()
         with open(os.path.join(self.state_dir, "scores.jsonl"), "a") as f:
             for uid, s in scores.items():
-                f.write(json.dumps({"t": now, "job": job.job_id, "kind": job.kind, "engine": job.engine, "uid": uid,
+                f.write(json.dumps({"t": now, "job": job.job_id, "kind": job.kind, "engine": job.engine, "sched_key": job.sched_key, "uid": uid,
                                     "score": round(s.score, 4), "valid": s.valid, "reason": s.reason, "parts": s.parts}) + "\n")
         if job.kind == "canary":
             return
@@ -406,7 +406,7 @@ class Validator:
                     continue
                 for smp in r.payload.samples:
                     f.write(json.dumps({
-                        "t": now, "job": job.job_id, "kind": job.kind, "prompt": job.prompt, "engine": job.engine,
+                        "t": now, "job": job.job_id, "kind": job.kind, "sched_key": job.sched_key, "prompt": job.prompt, "engine": job.engine,
                         "model": smp.model, "location": job.location, "language": job.language, "uid": r.uid,
                         "ranks": mentions(smp.text, job.candidates, smp.citations) if job.candidates else {},
                         "citations": smp.citations, "text": smp.text,

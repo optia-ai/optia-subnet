@@ -2,6 +2,13 @@
 
 Versions follow `MAJOR.MINOR.PATCH`. A change to the wire protocol bumps `PROTOCOL_VERSION` in `sn47im/__init__.py`; validators stop sending jobs to miners below it.
 
+## 1.1.4 (Dec 14 2026, validator only)
+
+Validators: update and restart. Miners need nothing (protocol unchanged).
+
+- Index and local jobs now rotate least-recently-asked first (`Scheduler` in `sn47im/jobs.py`, state in `state/schedule.json`). Every prompt and engine pair is re-checked at an even cadence, so answers form a clean time series. Client jobs still go first.
+- Each record in `answers.jsonl`, `data.jsonl` and `scores.jsonl` carries a `sched_key` (task|country|language|prompt|engine) for week-over-week tracking. Never sent to miners.
+
 ## 1.1.3 (Dec 14 2026, data only)
 
 No code change. Validators pick up the new prompts on restart; miners need nothing.

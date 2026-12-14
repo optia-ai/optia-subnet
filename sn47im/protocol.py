@@ -57,6 +57,7 @@ class Job(Wire):
     samples: int = 3
     deadline_s: float = 180.0
     serp_query: str | None = None  # Google query for the SERP part; defaults to the prompt
+    sched_key: str | None = None   # validator-side: the panel key (task|prompt|engine) this job re-checks
     issued_at: float = Field(default_factory=time.time)
     # validator-side only (not sent): candidate brands to match, canary answer
     candidates: list[Brand] = []

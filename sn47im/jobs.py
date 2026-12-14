@@ -12,6 +12,7 @@ import glob
 import json
 import os
 import random
+import time
 
 import httpx
 
@@ -95,10 +96,53 @@ class HumanizeSource:
         return rng.choice(self.rows) if self.rows else None
 
 
+class Scheduler:
+    """Least-recently-asked rotation, so every (task, prompt, engine) key is re-checked at an even
+    cadence and the data forms a clean time series for IM v2. State: {key: last_asked_ts} in a JSON file."""
+
+    SAVE_EVERY = 20
+
+    def __init__(self, path: str | None = None, rng: random.Random | None = None):
+        self.path = path
+        self.rng = rng or random.Random()
+        self.last: dict[str, float] = {}
+        self._n = 0
+        if path and os.path.exists(path):
+            try:
+                self.last = {k: float(v) for k, v in json.load(open(path)).items()}
+            except (OSError, ValueError, AttributeError):
+                self.last = {}
+
+    def pick(self, keys: list[str]) -> str:
+        """The key asked longest ago (never asked first); ties broken at random."""
+        oldest = min(self.last.get(k, 0.0) for k in keys)
+        choice = self.rng.choice([k for k in keys if self.last.get(k, 0.0) == oldest])
+        self.mark(choice)
+        return choice
+
+    def mark(self, key: str) -> None:
+        self.last[key] = time.time()
+        self._n += 1
+        if self.path and self._n % self.SAVE_EVERY == 0:
+            self.save()
+
+    def save(self) -> None:
+        if not self.path:
+            return
+        tmp = self.path + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(self.last, f)
+        os.replace(tmp, self.path)
+
+
+def sched_key(task: str, row: dict, engine: str = "") -> str:
+    return "|".join([task, row.get("location", "US"), row.get("language", "en"), row.get("prompt", ""), engine])
+
+
 class JobFactory:
     def __init__(self, index_rows: list[dict], clients: ClientQueue | None = None, engine_ids: list[str] | None = None,
                  cfg: Config = CFG, rng: random.Random | None = None, local_rows: list[dict] | None = None,
-                 humanize: HumanizeSource | None = None):
+                 humanize: HumanizeSource | None = None, sched_path: str | None = None):
         self.index = index_rows
         self.local = local_rows or []
         self.humanize = humanize or HumanizeSource()
@@ -107,6 +151,7 @@ class JobFactory:
         self.engine_ids = engine_ids or (env_eng.split(",") if env_eng else list(eng.ENGINES))
         self.cfg = cfg
         self.rng = rng or random.Random()
+        self.sched = Scheduler(sched_path, self.rng)
 
     def _job(self, row: dict, kind: str) -> Job:
         task = row.get("task", "answer")
@@ -177,6 +222,25 @@ class JobFactory:
         tasks = list(shares) or ["answer"]
         return self.rng.choices(tasks, weights=[shares.get(t, 1.0) for t in tasks])[0]
 
+    def _scheduled_answer(self) -> Job:
+        """Index answer job for the (prompt, engine) pair asked longest ago."""
+        keys = {sched_key("answer", r, e): (r, e) for r in self.index if r.get("task", "answer") == "answer" for e in self.engine_ids}
+        if not keys:
+            return self._job(self.rng.choice(self.index), "index")
+        key = self.sched.pick(list(keys))
+        row, engine = keys[key]
+        job = self._job({**row, "engine": engine}, "index")
+        job.sched_key = key
+        return job
+
+    def _scheduled_data(self, task: str, rows: list[dict]) -> Job:
+        """Data job for the row asked longest ago for this task."""
+        keys = {sched_key(task, r): r for r in rows}
+        key = self.sched.pick(list(keys))
+        job = self._data_job(task, keys[key], "index")
+        job.sched_key = key
+        return job
+
     def make(self, n: int, tasks_served: set[str] | None = None) -> list[Job]:
         """n jobs. tasks_served limits data tasks to the ones at least one miner serves."""
         jobs = [self._job(r, "client") for r in self.clients.take(n)]
@@ -188,18 +252,18 @@ class JobFactory:
                 if self.rng.random() < self.cfg.CANARY_RATE:
                     jobs.append(self.canary())
                 elif self.index:
-                    jobs.append(self._job(self.rng.choice(self.index), "index"))
+                    jobs.append(self._scheduled_answer())
                 else:
                     break
             elif task == "local":
-                jobs.append(self._data_job("local", self.rng.choice(self.local), "index"))
+                jobs.append(self._scheduled_data("local", self.local))
             elif task == "humanizer":
                 row = self.humanize.take(self.rng)
                 if row is None:
                     break
                 jobs.append(self.humanizer_job(row))
             elif self.index:
-                jobs.append(self._data_job(task, self.rng.choice(self.index), "index"))
+                jobs.append(self._scheduled_data(task, self.index))
             else:
                 break
         self.rng.shuffle(jobs)
