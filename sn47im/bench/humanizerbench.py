@@ -578,7 +578,16 @@ async def run_day(date: dt.date | str, *, systems: dict[str, System], llm: LLM |
                 to_score[c] = None
     outputs = list(to_score)
 
-    # 3) detectors, readability, embeddings (memoised per unique string within this run)
+    # 3) embeddings first (free, the slowest step: a failure here costs no paid detector call), then detectors
+    #    and readability (memoised per unique string within this run)
+    uniq = list(dict.fromkeys([st.text for st in texts] + outputs))
+    vecs: dict[str, list[float]] = {}
+    for b in range(0, len(uniq), 64):
+        batch = uniq[b:b + 64]
+        got = await limited(embed(batch))
+        if len(got) != len(batch):
+            raise RuntimeError("embed returned the wrong number of vectors")
+        vecs.update(zip(batch, got))
     det_names = list(detectors)
 
     async def det_one(dn: str, text: str):
@@ -605,14 +614,6 @@ async def run_day(date: dt.date | str, *, systems: dict[str, System], llm: LLM |
 
     read_res = dict(zip(outputs, await asyncio.gather(*(read_one(o) for o in outputs))))
 
-    uniq = list(dict.fromkeys([st.text for st in texts] + outputs))
-    vecs: dict[str, list[float]] = {}
-    for b in range(0, len(uniq), 64):
-        batch = uniq[b:b + 64]
-        got = await limited(embed(batch))
-        if len(got) != len(batch):
-            raise RuntimeError("embed returned the wrong number of vectors")
-        vecs.update(zip(batch, got))
 
     # 4) per (system, text) result: best candidate by per-text composite
     results: dict[str, list[TextResult]] = {nm: [] for nm in names}
@@ -763,11 +764,15 @@ def proxy_embed(keypair=None, url: str | None = None, hotkey: str | None = None)
     """bge-m3 embeddings from the Optia detector proxy (free, CPU). Used when OPENAI_API_KEY is not set; the
     method's text-embedding-3-large is then replaced, which the Pangram-only label already says is not comparable."""
     from ..humanizer import ProxyClient
-    client = ProxyClient(url=_need("OPTIA_DETECTOR_URL", url), keypair=keypair, hotkey=_need("OPTIA_DETECTOR_HOTKEY", hotkey))
+    client = ProxyClient(url=_need("OPTIA_DETECTOR_URL", url), keypair=keypair, hotkey=_need("OPTIA_DETECTOR_HOTKEY", hotkey),
+                         timeout=300.0)
 
     async def call(texts: list[str]) -> list[list[float]]:
-        d = await client._post("/embed", {"texts": list(texts), "model": "bge-m3"})
-        return d["vectors"]
+        out: list[list[float]] = []
+        for i in range(0, len(texts), 4):   # bge-m3 runs on CPU: 20 long texts in one call took over 120 s
+            d = await client._post("/embed", {"texts": list(texts[i:i + 4]), "model": "bge-m3"})
+            out += d["vectors"]
+        return out
 
     return call
 

@@ -2,6 +2,12 @@
 
 Versions follow `MAJOR.MINOR.PATCH`. A change to the wire protocol bumps `PROTOCOL_VERSION` in `sn47im/__init__.py`; validators stop sending jobs to miners below it.
 
+## 1.1.10 (Dec 14 2026, benchmark only)
+
+Nobody needs to restart: only `sn47 bench humanizer` changed.
+
+- The benchmark computes embeddings before any paid detector call, so a slow or failed embedding step costs nothing. Proxy embeddings go 4 texts per call with a 300 s timeout (20 long texts in one call timed out on CPU).
+
 ## 1.1.9 (Dec 14 2026, validator cost)
 
 Validators: update and restart. Miners need nothing.
