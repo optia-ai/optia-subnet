@@ -1,0 +1,17 @@
+# SN47 (Optia) subnet
+
+> Bittensor subnet 47. Miners return AI engine answers and the search data behind them (Google/Bing/Yahoo SERPs, AI Overviews, AI Mode, keyword data, backlinks, Google Maps listings, brand signals). Validators score them by consensus, spot checks and evidence fetches. The data powers Optia (https://tryoptia.com), an AI search visibility platform.
+
+## Docs
+- [Design](DESIGN.md): tasks, protocol, scoring, weights, burn, roadmap
+- [Miner guide](docs/miner.md): setup, tasks, data sources, payloads, tips
+- [Validator guide](docs/validator.md): setup, config, costs, safety checklist
+- [Incentive mechanism](docs/incentive.md): short explanation of pools and scoring
+- [Miner policy](docs/miner-policy.md): rules every miner accepts
+- [Agent notes](AGENTS.md): for AI coding agents
+
+## Code
+- [Protocol](sn47im/protocol.py): job and payload schemas for every task
+- [Reference worker](sn47im/runner.py)
+- [Data-task scoring](sn47im/tasks.py)
+- [CLI](sn47im/cli.py)

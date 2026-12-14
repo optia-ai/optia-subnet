@@ -1,0 +1,22 @@
+# Miner:     WALLET=mywallet HOTKEY=default docker compose up -d miner
+# Validator: WALLET=mywallet HOTKEY=default docker compose up -d validator
+services:
+  miner:
+    build: .
+    env_file: .env
+    command: ["miner", "start", "--wallet", "${WALLET}", "--hotkey", "${HOTKEY:-default}", "--port", "8091"]
+    ports: ["8091:8091"]
+    volumes:
+      - ~/.bittensor/wallets:/root/.bittensor/wallets:ro
+    restart: unless-stopped
+    profiles: ["miner"]
+
+  validator:
+    build: .
+    env_file: .env
+    command: ["validator", "start", "--wallet", "${WALLET}", "--hotkey", "${HOTKEY:-default}", "--state-dir", "/state"]
+    volumes:
+      - ~/.bittensor/wallets:/root/.bittensor/wallets:ro
+      - ./state:/state
+    restart: unless-stopped
+    profiles: ["validator"]

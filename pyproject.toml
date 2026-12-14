@@ -1,0 +1,37 @@
+[project]
+name = "sn47im"
+version = "1.1.1"
+description = "SN47 (Optia) incentive mechanism: AI answers plus the search data behind them"
+requires-python = ">=3.10"
+dependencies = ["fastapi>=0.110", "uvicorn>=0.29", "httpx>=0.27", "pydantic>=2.6", "bittensor-wallet>=4.0,<5"]
+
+license = { text = "MIT" }
+readme = "README.md"
+
+[project.scripts]
+sn47 = "sn47im.cli:main"
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6"]
+# Optia detector proxy (sn47im/proxy). Install torch from the CPU index first:
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu && pip install -e ".[proxy]"
+proxy = ["fastapi>=0.110", "uvicorn>=0.29", "torch>=2.6", "transformers>=4.48", "numpy>=1.26", "llama-cpp-python>=0.3",
+         "anthropic"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 140
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I"]
+ignore = ["E501", "E731", "I001"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["sn47im*"]

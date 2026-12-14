@@ -1,0 +1,109 @@
+# SN47 incentive mechanism, explained
+
+The full formulas are in [`../DESIGN.md`](../DESIGN.md) sections 4 to 6. This page is the short version.
+
+## Stake rewards: hold your alpha, earn up to 30% more
+
+**Every week, miners who keep the SN47 alpha they earned staked get a bonus of up to 30%, starting at 15% and rising 5 points each week you keep holding, paid as SN47 stake.**
+
+- Bonus = your rate × the smaller of (alpha you earned that week, the lowest SN47 stake your coldkey held that week).
+- Your rate: 15% in your first week, 20% in the second week in a row, 25% in the third, 30% from the fourth on.
+- If your lowest stake in a week is under half of last week's, you sold: your rate goes back to 15%. A week with no earnings or no stake also ends the streak.
+- Example at 30%: earned 100 and kept it all: +30. Kept 50: +15. Sold it all: 0.
+- "Lowest stake" is checked at 6 random blocks inside the week. The blocks come from a block hash after the week ends, so nobody can time a sale around them.
+- Weeks run Monday 00:00 UTC to Monday 00:00 UTC. Payouts are sent as stake to your coldkey after the week closes.
+- **The first week runs Monday Dec 14 to Monday Dec 21 2026**, paid that Monday.
+- Counted per coldkey across all your hotkeys on SN47.
+- The weekly total is capped. If the bonuses add up to more than the cap, every bonus is scaled down by the same factor.
+
+## Seven task pools
+
+| Pool | Share | Paid for |
+|---|---|---|
+| answer | 28% | real AI engine answers, citations and searches, from the right model and country |
+| serp | 17.5% | Google, Bing, Yahoo and Google AI Mode result pages, with AI Overviews and SERP features |
+| keywords | 7% | keyword volumes, trends, CPC, intent, AI prompt volume, autocomplete and ideas |
+| backlinks | 7% | links pointing at a domain, with proof |
+| signals | 7% | review sites, Reddit, lists, Wikipedia and on-site AI readiness for a brand |
+| local | 3.5% | Google Maps results and Business Profile details |
+| humanizer | 30% | rewrites of marketing drafts that read as human, keep the meaning, and pass AI detectors |
+
+Data tasks share 70%, the humanizer 30%. The share of a pool with no qualifying miners goes to the pools that have miners, in proportion to their shares.
+
+## How much is paid: the fair-pay budget
+
+Miners are paid for the work they do, not a fixed slice of emission.
+
+- Each passed job earns 1.5× its unit cost: answer $0.020, serp $0.002, keywords $0.001, backlinks $0.003, signals $0.003, local $0.002, humanizer $0.008.
+- Fair pay over the last 24 h is converted to alpha at the pool's average price over the last hour.
+- **B** = fair pay ÷ the value of the miner slot, kept between 20% and 100%.
+- B is what outside miners share, split into the pools above by score.
+- **Humanizer improvement bar:** a humanizer rewrite earns the full 1.5× only if it scores at least 90% of the best 7-day quality of the top 3 humanizer miners seen so far. Below the bar it earns 0.25× its cost, and the humanizer pool shrinks by the same proportion. The bar only rises, except that it restarts when a detector changes version. It is published daily.
+
+Unused miner budget accrues to the Optia Treasury and funds future miner pay and stake rewards.
+
+## How one data job is scored
+
+Each job goes to 3 miners. You score high when:
+1. **Your result is valid.** It matches the job, it's fetched after the job was issued, and it isn't empty.
+2. **It agrees with real data.** Agreement is measured against the closest other miner on the job, on every job. Canaries and freshness checks also run on every job.
+3. **Your evidence is real.** Backlink and signals URLs are fetched. Under 60% holding up scores the job 0.
+4. **It's complete.** Extras only pay once 1 to 3 are right.
+
+Identical results from two miners, fetch time included, count as a copy: both get 10%.
+
+**Spot checks.** Each miner gets at least 5 random `serp` spot checks and 1 random `answer` spot check a day, where the validator fetches the same thing itself. You can't tell which jobs are checked. A `serp` result that shares almost nothing with the validator's page (about 2 of the top 10 domains or fewer), or an answer whose brand mentions are far from the validator's run while another miner matches it, is a failed spot check: that job scores 0, it counts against your reliability, and **your weight in every pool is 0 for the next 24 hours.**
+
+Results must stay inside the schema limits in `sn47im/protocol.py`: finite numbers, no negative counts or prices, strings up to 200,000 characters, lists up to 1,000 items. Anything else scores 0.
+
+## Speed
+
+```
+job score = accuracy × (1 - w) + speed × w
+```
+
+- `w` is 25% for `serp`, 15% for the other data tasks and `answer`, 0% for the humanizer.
+- Speed only counts once accuracy is at least 0.5. A fast wrong answer earns nothing for speed.
+- Full speed credit at the task's target time (serp 2 s, keywords and local 3 s, answer 15 s, backlinks and signals 20 s), falling to 0 at the deadline.
+
+## How one humanizer job is scored
+
+You get an AI-written draft (about 300 to 400 words) and return a rewrite. The rewrite passes these gates in order; failing one scores 0:
+
+1. **Hygiene:** no look-alike characters from other alphabets, hidden HTML, or text aimed at the grader. Zero-width characters are stripped.
+2. **Integrity:** every number and placeholder (`[[LIKE_THIS]]`) in the draft is kept, headings stay within 1, and the length stays between 0.8x and 1.25x the draft.
+3. **Edit:** at least 20% of the words changed.
+4. **Dedup:** not a near copy of another miner's rewrite on the same job (the later one scores 0).
+5. **Meaning:** semantic similarity to the draft at least 0.85.
+6. **Open detector:** an open AI-text detector rates every rewrite that gets this far. Its rating ranks the day's rewrites.
+7. **Quality judge (the day's top 100):** readability at least 7 out of 10, at most 1 point below the draft, and no factual changes.
+8. **Paid detectors (the day's best judged rewrites):** GPTZero on the top 25, Pangram on the top 5.
+
+```
+score = (k / 3)^2 × readability / 10       k = detectors that rate it human (open, GPTZero, Pangram)
+```
+
+A rewrite that passes gates 1 to 6 but is outside the day's top 100 scores 0.02, as does one that passes every gate but no detector. Rewrites are ranked and finished every 6 hours, so humanizer scores arrive a few hours after the job.
+
+Your humanizer quality is a 7-day moving average of these scores. You need 4 scored jobs a day to be fully active. Humanizer jobs need protocol 2 (`sn47im` 1.1.0 or later).
+
+## How job scores become weight
+
+```
+quality[task]  = moving average of your job scores (about the last 20 jobs; 7 days for humanizer)
+active[task]   = valid jobs in the last 24 h / need (20 answer, 8 data, 4 humanizer), capped at 1
+reliability    = pass rate on trust checks (answer canaries, serp spot checks)
+raw[task]      = quality[task]^2 × reliability × active[task]     (0 if quality < 0.35)
+raw[humanizer] = quality[humanizer]^2 × reliability × active[humanizer]     (no 0.35 floor)
+your weight    = sum over pools of  pool budget × raw[task] / sum of raw[task] in that pool
+```
+
+Up to 3 hotkeys per coldkey earn as separate miners. A 4th or later hotkey on the same coldkey shares (splits by score) the reward of that coldkey's lowest-scoring earning hotkey, so extra hotkeys add nothing. The same cap of 3 applies per /24 IP range. Hotkeys caught copying each other share one miner's reward. A hotkey that does no work gets nothing.
+
+## Paid since Dec 13 2026 (1.1.1)
+
+Miners are paid from release 1.1.1: the miner slot is no longer burned, and miners share the fair-pay budget B above. Scores and moving averages from 1.1.0 carried over. In an emergency validators can burn the miner slot again (`SN47_BURN_FORCE=1.0`); that would be announced at once.
+
+## Changes
+
+Scoring changes are announced in [`../UPCOMING.md`](../UPCOMING.md) at least 7 days before release.

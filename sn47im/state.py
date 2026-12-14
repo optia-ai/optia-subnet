@@ -1,0 +1,359 @@
+"""Per-miner running scores and the weight vector. Persisted as JSON so a validator restart keeps history.
+See DESIGN.md sections 5 and 5.1 (rev 5: fair-pay budget B, Optia Treasury, empty pools redistribute)."""
+from __future__ import annotations
+
+import json
+import math
+import os
+import time
+from dataclasses import asdict, dataclass, field
+
+from .config import CFG, Config
+from .scoring import JobScore
+
+DAY = 86_400.0
+SPOT_FAIL = "failed spot check"   # JobScore.reason of a failed spot check: a strike
+
+
+@dataclass
+class MinerStats:
+    hotkey: str
+    quality: float = 0.0                                   # answer task quality (EMA)
+    reliability: float = 1.0                               # canary pass rate (answer task), multiplies every pool
+    jobs: list[float] = field(default_factory=list)       # timestamps of valid scored answer jobs
+    seen: int = 0
+    last_reason: str = ""
+    ip: str = ""
+    coldkey: str = ""
+    tq: dict[str, float] = field(default_factory=dict)            # data task -> quality (EMA)
+    tjobs: dict[str, list[float]] = field(default_factory=dict)   # data task -> timestamps of valid jobs
+    hs: list[list[float]] = field(default_factory=list)          # humanizer: [time, score] of every scored rewrite, 14 days
+    strike_at: float = 0.0                                       # last failed spot check: weight 0 for STRIKE_ZERO_S
+
+    def q(self, task: str, now: float | None = None, ema_days: float = 7.0) -> float:
+        if task == "humanizer":
+            return humanizer_ema(self.hs, now or time.time(), ema_days)
+        return self.quality if task == "answer" else self.tq.get(task, 0.0)
+
+    def recent(self, task: str, now: float) -> int:
+        ts = self.jobs if task == "answer" else self.tjobs.get(task, [])
+        return len([t for t in ts if now - t < DAY])
+
+
+def humanizer_ema(hs: list[list[float]], now: float, days: float = 7.0) -> float:
+    """7-day EMA: a time-weighted mean where a score's weight halves every `days` x ln 2 (time constant 7 days)."""
+    num = den = 0.0
+    for t, s in hs:
+        w = math.exp(-max(0.0, now - t) / (days * DAY))
+        num += w * s
+        den += w
+    return num / den if den else 0.0
+
+
+HOUR = 3600.0
+
+
+@dataclass
+class Allocation:
+    """How the weight vector was built: for weights.jsonl and the dashboard."""
+    weights: dict[int, float]
+    burn: float
+    B: float                      # outside-miner budget, share of the miner slot (after the floor/clamp)
+    treasury_uid: int | None
+    treasury_share: float         # share of the full weight vector on the treasury UID
+    owner_share: float            # share on UID 0 (burn, invalid treasury fallback, or nobody to pay)
+    pools: dict[str, float]       # active task pools -> share of the full weight vector after redistribution
+    note: str = ""
+
+
+@dataclass
+class ScoreState:
+    miners: dict[int, MinerStats] = field(default_factory=dict)
+    copy_pairs: list[tuple[str, str, float]] = field(default_factory=list)  # (hotkey, hotkey, when)
+    last_weights_block: int = 0
+    # fair-pay ledger (rev 5): hour bucket (unix hour start, as str) -> task -> [passed units, fair pay USD]
+    ledger: dict[str, dict[str, list[float]]] = field(default_factory=dict)
+
+    # ---------- fair pay ----------
+    def add_pay(self, task: str, units: float, cfg: Config = CFG, now: float | None = None,
+                mult: float | None = None) -> float:
+        """Record passed work. Returns the fair pay in USD: mult (default FAIR_PAY_MULT) x unit cost x units.
+        A humanizer rewrite below the improvement bar earns HUMANIZER_BELOW_BAR_MULT instead."""
+        now = now or time.time()
+        usd = (cfg.FAIR_PAY_MULT if mult is None else mult) * cfg.unit_costs().get(task, 0.0) * units
+        b = self.ledger.setdefault(str(int(now // HOUR * HOUR)), {}).setdefault(task, [0.0, 0.0])
+        b[0] += units
+        b[1] += usd
+        cut = now - 8 * DAY
+        for k in [k for k in self.ledger if float(k) < cut]:
+            del self.ledger[k]
+        return usd
+
+    def window(self, now: float | None = None, span: float = DAY) -> dict[str, list[float]]:
+        """task -> [units, fair pay USD] over the last `span` seconds (whole hour buckets)."""
+        now = now or time.time()
+        out: dict[str, list[float]] = {}
+        for k, tasks in self.ledger.items():
+            if now - float(k) < span:
+                for t, (u, usd) in tasks.items():
+                    o = out.setdefault(t, [0.0, 0.0])
+                    o[0] += u
+                    o[1] += usd
+        return out
+
+    def fair_pay_usd(self, now: float | None = None) -> float:
+        return sum(v[1] for v in self.window(now).values())
+
+    def humanizer_pay_factor(self, cfg: Config = CFG, now: float | None = None) -> float:
+        """Share of full fair pay the humanizer pool earned over 24 h: 1 when every rewrite met the improvement
+        bar, HUMANIZER_BELOW_BAR_MULT / FAIR_PAY_MULT when none did. The humanizer pool is scaled by it."""
+        units, usd = self.window(now).get("humanizer", [0.0, 0.0])
+        full = cfg.FAIR_PAY_MULT * cfg.unit_costs().get("humanizer", 0.0) * units
+        return 1.0 if full <= 0 else max(0.0, min(1.0, usd / full))
+
+    # ---------- updates ----------
+    def sync(self, neurons) -> None:
+        """Reset a UID's history when its hotkey changes (deregistered and replaced)."""
+        for n in neurons:
+            m = self.miners.get(n.uid)
+            if m is None or m.hotkey != n.hotkey:
+                self.miners[n.uid] = MinerStats(hotkey=n.hotkey, ip=n.ip, coldkey=getattr(n, "coldkey", ""))
+            else:
+                m.ip = n.ip
+                m.coldkey = getattr(n, "coldkey", "") or m.coldkey
+        live = {n.uid for n in neurons}
+        for uid in list(self.miners):
+            if uid not in live:
+                del self.miners[uid]
+
+    def record(self, scores: dict[int, JobScore], copies: set[tuple[int, int]], cfg: Config = CFG, now: float | None = None,
+               task: str = "answer") -> None:
+        now = now or time.time()
+        for uid, js in scores.items():
+            m = self.miners.get(uid)
+            if m is None:
+                continue
+            if js.score != js.score:   # NaN never enters the moving averages
+                js.score = 0.0
+            m.seen += 1
+            if js.reason == SPOT_FAIL:
+                m.strike_at = now
+            m.last_reason = js.reason if task == "answer" else f"{task}: {js.reason}" if js.reason else m.last_reason
+            if task == "answer":
+                if js.canary is not None:
+                    m.reliability = (1 - cfg.RELIABILITY_ALPHA) * m.reliability + cfg.RELIABILITY_ALPHA * (1.0 if js.canary else 0.0)
+                m.quality = (1 - cfg.EMA_ALPHA) * m.quality + cfg.EMA_ALPHA * js.score
+                if js.valid:
+                    m.jobs.append(now)
+                m.jobs = [t for t in m.jobs if now - t < DAY]
+            elif task == "humanizer":
+                m.hs.append([now, js.score])   # every job counts, zeros included (a dead miner decays)
+                m.hs = [x for x in m.hs if now - x[0] < 14 * DAY][-500:]
+                ts = m.tjobs.setdefault(task, [])
+                if js.valid:
+                    ts.append(now)
+                m.tjobs[task] = [t for t in ts if now - t < DAY]
+            else:
+                if js.canary is not None:   # data-task spot check: same trust score as answer canaries
+                    m.reliability = (1 - cfg.RELIABILITY_ALPHA) * m.reliability + cfg.RELIABILITY_ALPHA * (1.0 if js.canary else 0.0)
+                m.tq[task] = (1 - cfg.EMA_ALPHA) * m.tq.get(task, 0.0) + cfg.EMA_ALPHA * js.score
+                ts = m.tjobs.setdefault(task, [])
+                if js.valid:
+                    ts.append(now)
+                m.tjobs[task] = [t for t in ts if now - t < DAY]
+        for a, b in copies:
+            if a in self.miners and b in self.miners:
+                self.copy_pairs.append((self.miners[a].hotkey, self.miners[b].hotkey, now))
+        self.copy_pairs = [c for c in self.copy_pairs if now - c[2] < 7 * DAY]
+
+    # ---------- weights ----------
+    def clusters(self) -> list[set[int]]:
+        """Miners linked by copying (a copy pair in the last 7 days). Union-find. Each such cluster earns as one."""
+        uids = list(self.miners)
+        parent = {u: u for u in uids}
+
+        def find(u):
+            while parent[u] != u:
+                parent[u] = parent[parent[u]]
+                u = parent[u]
+            return u
+
+        by_hotkey = {m.hotkey: u for u, m in self.miners.items()}
+        for h1, h2, _ in self.copy_pairs:
+            if h1 in by_hotkey and h2 in by_hotkey:
+                parent[find(by_hotkey[h1])] = find(by_hotkey[h2])
+        groups: dict[int, set[int]] = {}
+        for u in uids:
+            groups.setdefault(find(u), set()).add(u)
+        return list(groups.values())
+
+    def hotkey_groups(self, cfg: Config = CFG) -> list[tuple[list[int], int]]:
+        """(members, cap): hotkeys on one coldkey (cap MAX_HOTKEYS_PER_COLDKEY), then hotkeys on one /24 network
+        (cap MAX_HOTKEYS_PER_NET24). The treasury hotkey is exempt."""
+        by_cold: dict[str, list[int]] = {}
+        by_net: dict[str, list[int]] = {}
+        for u, m in sorted(self.miners.items()):
+            if cfg.TREASURY_HOTKEY and m.hotkey == cfg.TREASURY_HOTKEY:
+                continue
+            if m.coldkey:
+                by_cold.setdefault(m.coldkey, []).append(u)
+            if m.ip and m.ip not in ("0.0.0.0", "127.0.0.1"):
+                by_net.setdefault(".".join(m.ip.split(".")[:3]), []).append(u)
+        return ([(g, cfg.MAX_HOTKEYS_PER_COLDKEY) for g in by_cold.values() if len(g) > 1]
+                + [(g, cfg.MAX_HOTKEYS_PER_NET24) for g in by_net.values() if len(g) > 1])
+
+    def _share(self, raw: dict[int, float], cfg: Config = CFG) -> dict[int, float]:
+        """Turn raw scores into earning slots. A slot earns its best member's raw score, split among its members in
+        proportion to each one's own score (a member that did no work gets nothing; axon IPs are self-declared, so
+        an even split would let an idle hotkey take part of a working miner's reward).
+        - Copy clusters are one slot.
+        - Up to `cap` slots per coldkey, and per /24, earn separately: the best ones by score. Any further hotkey
+          shares the group's lowest-scoring earning slot."""
+        slot = {u: u for u in raw}
+
+        def root(u):
+            while slot[u] != u:
+                slot[u] = slot[slot[u]]
+                u = slot[u]
+            return u
+
+        def value(r):
+            return max(raw[u] for u in raw if root(u) == r)
+
+        for group in self.clusters():
+            g = [u for u in group if u in raw]
+            for u in g[1:]:
+                slot[root(u)] = root(g[0])
+        for members, cap in self.hotkey_groups(cfg):
+            roots = sorted({root(u) for u in members if raw.get(u, 0.0) > 0}, key=lambda r: (-value(r), r))
+            if len(roots) <= max(1, cap):
+                continue
+            keep = roots[:max(1, cap)]
+            for r in roots[len(keep):]:
+                slot[root(r)] = root(keep[-1])          # shares with the lowest-scoring earning hotkey
+        out = dict(raw)
+        for r in {root(u) for u in raw}:
+            mem = [u for u in raw if root(u) == r]
+            total = sum(raw[u] for u in mem)
+            if len(mem) > 1 and total > 0:
+                best = max(raw[u] for u in mem)
+                for u in mem:
+                    out[u] = best * raw[u] / total
+        return out
+
+    def raw_scores(self, cfg: Config = CFG, now: float | None = None, task: str = "answer") -> dict[int, float]:
+        now = now or time.time()
+        need = {"answer": cfg.MIN_ACTIVE_JOBS, "humanizer": cfg.MIN_ACTIVE_JOBS_HUMANIZER}.get(task, cfg.MIN_ACTIVE_JOBS_DATA)
+        # the humanizer score has its own 0.02 floor, so no quality floor; weight by score^2 so beating peers pays more
+        floor, power = (0.0, cfg.QUALITY_POWER_HUMANIZER) if task == "humanizer" else (cfg.QUALITY_FLOOR, cfg.QUALITY_POWER)
+        raw = {}
+        for uid, m in self.miners.items():
+            q = m.q(task, now, cfg.HUMANIZER_EMA_DAYS)
+            struck = cfg.STRIKE_ZERO_S > 0 and m.strike_at and now - m.strike_at < cfg.STRIKE_ZERO_S
+            if uid == cfg.OWNER_UID or q <= 0 or q < floor or struck:
+                raw[uid] = 0.0
+                continue
+            active = min(1.0, m.recent(task, now) / max(1, need))
+            raw[uid] = (q ** power) * m.reliability * active
+        return self._share(raw, cfg)   # copy clusters, and the 3-hotkey cap per coldkey and per /24
+
+    def allocate(self, burn: float, cfg: Config = CFG, now: float | None = None, burn_uid: int | None = None,
+                 treasury_uid: int | None = None, budget: float | None = None) -> Allocation:
+        """Rev 5 weights. Of the miner slot (1 - burn):
+          - B goes to outside miners, split into task pools by TASK_SHARES (data 70 / humanizer 30). A pool with no
+            scored miner gives its share pro rata to the pools that have one. Inside a pool, by raw score.
+          - 1 - B goes to the Optia Treasury UID (surplus only).
+        budget: the fair-pay ratio (fair pay / miner-slot value). None = no treasury configured, so B = 1.
+        treasury_uid: the validated treasury UID, or None. If a budget is given but the treasury is None (configured
+        but not matching the chain), 1 - B falls back to the owner UID (UID 0).
+        The owner UID gets weight only for the burn, that fallback, or when nobody can be paid and there is no treasury."""
+        owner = cfg.OWNER_UID if burn_uid is None else burn_uid
+        burn = 1.0 if burn != burn else min(1.0, max(0.0, burn))   # NaN or out of range: burn everything
+        if budget is None:
+            B = 1.0
+        else:
+            B = cfg.BUDGET_FLOOR if budget != budget else min(cfg.BUDGET_MAX, max(cfg.BUDGET_FLOOR, budget))
+        skip = {owner} | ({treasury_uid} if treasury_uid is not None else set())
+        active: dict[str, tuple[float, dict[int, float]]] = {}
+        for task, share in cfg.shares().items():
+            raw = self.raw_scores(cfg, now, task)
+            raw = {u: r for u, r in raw.items() if u not in skip and r == r and r > 0}   # drop NaN, owner, treasury
+            if raw and share > 0:
+                active[task] = (share, raw)
+        w: dict[int, float] = {owner: 0.0}
+        miner_mass = 1.0 - burn
+        pools: dict[str, float] = {}
+        withheld = 0.0
+        if active:
+            act_total = sum(sh for sh, _ in active.values())
+            for task, (share, raw) in active.items():
+                mass = miner_mass * B * share / act_total
+                if task == "humanizer":   # improvement ratchet: the part below the bar goes with the surplus
+                    keep = mass * self.humanizer_pay_factor(cfg, now)
+                    withheld += mass - keep
+                    mass = keep
+                pools[task] = mass
+                total = sum(raw.values())
+                for uid, r in raw.items():
+                    w[uid] = w.get(uid, 0.0) + mass * r / total
+            rest = miner_mass * (1.0 - B) + withheld
+        else:
+            rest = miner_mass
+        note = ""
+        if rest > 0:
+            if treasury_uid is not None:
+                w[treasury_uid] = w.get(treasury_uid, 0.0) + rest
+            else:
+                w[owner] += rest
+                note = "nobody to pay" if not active else "treasury not valid: 1 - B to the owner UID"
+        w[owner] += burn
+        tre = w.get(treasury_uid, 0.0) if treasury_uid is not None else 0.0
+        return Allocation(w, burn, B, treasury_uid, tre, w[owner], pools, note)
+
+    def weights(self, burn: float, cfg: Config = CFG, now: float | None = None, burn_uid: int | None = None,
+                treasury_uid: int | None = None, budget: float | None = None) -> dict[int, float]:
+        """Weight per UID summing to 1 (see allocate)."""
+        return self.allocate(burn, cfg, now, burn_uid, treasury_uid, budget).weights
+
+    def pools(self, burn: float, cfg: Config = CFG, now: float | None = None) -> dict[str, dict]:
+        """Per task: base share, qualifying miners, and whether it is paid (for the leaderboard).
+        An empty pool is not burned: its share goes to the active pools (see allocate)."""
+        out = {}
+        for task, share in cfg.shares().items():
+            raw = self.raw_scores(cfg, now, task)
+            n = sum(1 for u, r in raw.items() if r > 0 and u != cfg.OWNER_UID)
+            out[task] = {"share": round(share, 4), "miners": n, "paid": n > 0 and burn < 1.0}
+        return out
+
+    # ---------- persistence ----------
+    def save(self, path: str) -> None:
+        tmp = path + ".tmp"
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        with open(tmp, "w") as f:
+            json.dump({"miners": {str(k): asdict(v) for k, v in self.miners.items()}, "ledger": self.ledger,
+                       "copy_pairs": self.copy_pairs, "last_weights_block": self.last_weights_block}, f)
+        os.replace(tmp, path)
+
+    @classmethod
+    def load(cls, path: str) -> "ScoreState":
+        if not os.path.exists(path):
+            return cls()
+        d = json.load(open(path))
+        return cls(miners={int(k): MinerStats(**v) for k, v in d.get("miners", {}).items()},
+                   copy_pairs=[tuple(x) for x in d.get("copy_pairs", [])],
+                   last_weights_block=d.get("last_weights_block", 0), ledger=d.get("ledger", {}))
+
+
+def to_u16(weights: dict[int, float]) -> tuple[list[int], list[int]]:
+    """Normalise to integer weights for btcli (max 65535), dropping zeros."""
+    items = sorted((u, w) for u, w in weights.items() if w > 0)
+    if not items:
+        return [], []
+    top = max(w for _, w in items)
+    uids, vals = [], []
+    for u, w in items:
+        v = round(65535 * w / top)
+        if v > 0:
+            uids.append(u)
+            vals.append(v)
+    return uids, vals

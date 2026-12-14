@@ -1,0 +1,48 @@
+# Minimum and recommended compute for SN47 (Optia). No GPU is needed: the work is API calls and web fetches.
+# Data-source costs (API keys, proxies) depend on which tasks a miner serves; see docs/miner.md section 3.
+version: "1.0.1"
+
+compute_spec:
+  miner:
+    cpu:
+      min_cores: 2
+      recommended_cores: 4
+      architecture: "x86_64 or arm64"
+    gpu:
+      required: false
+    memory:
+      min_ram: 4          # GB
+      recommended_ram: 8
+    storage:
+      min_space: 20       # GB
+      type: "SSD"
+    network:
+      public_ip: true
+      open_port: 8091
+      min_bandwidth: 50   # Mbps; serp/backlinks crawlers want more
+    os:
+      name: "Ubuntu"
+      version: "22.04+"
+    notes: "Backlinks miners running their own crawler need far more disk and bandwidth."
+
+  validator:
+    cpu:
+      min_cores: 4
+      recommended_cores: 8
+      architecture: "x86_64 or arm64"
+    gpu:
+      required: false
+    memory:
+      min_ram: 8
+      recommended_ram: 16
+    storage:
+      min_space: 50       # GB; state/answers.jsonl and state/data.jsonl grow every day
+      type: "SSD"
+    network:
+      public_ip: false
+      min_bandwidth: 100
+    os:
+      name: "Ubuntu"
+      version: "22.04+"
+    spot_check_keys: ["OPENROUTER_API_KEY", "SERPER_API_KEY"]
+    spot_check_cost_per_day_usd: "5-15 at defaults; 0 with --no-spot"

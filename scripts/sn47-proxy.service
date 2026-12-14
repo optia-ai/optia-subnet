@@ -1,0 +1,52 @@
+# Optia detector proxy (SN47). NOT enabled by default. Install by hand:
+#   sudo useradd --system --home /opt/sn47-proxy --shell /usr/sbin/nologin sn47proxy
+#   sudo python3 -m venv /opt/sn47-proxy/.venv
+#   sudo /opt/sn47-proxy/.venv/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu
+#   sudo /opt/sn47-proxy/.venv/bin/pip install "/path/to/subnet[proxy]" "bittensor==11.3.2"   # btcli for the allowlist
+#   sudo cp .env.proxy.example /opt/sn47-proxy/.env && sudo chown root:root /opt/sn47-proxy/.env && sudo chmod 600 /opt/sn47-proxy/.env
+#   sudo mkdir -p /opt/sn47-proxy/data /opt/sn47-proxy/hf /opt/sn47-proxy/.bittensor && sudo chown -R sn47proxy:sn47proxy /opt/sn47-proxy/data /opt/sn47-proxy/hf /opt/sn47-proxy/.bittensor
+#   sudo cp scripts/sn47-proxy.service /etc/systemd/system/ && sudo systemctl daemon-reload
+#   (then, when ready: sudo systemctl start sn47-proxy; enable it only if it should survive a reboot)
+# systemd reads the EnvironmentFile as root, so the .env can stay root-only (mode 600).
+
+[Unit]
+Description=SN47 Optia detector proxy
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=sn47proxy
+Group=sn47proxy
+WorkingDirectory=/opt/sn47-proxy
+EnvironmentFile=/opt/sn47-proxy/.env
+Environment=HOME=/opt/sn47-proxy
+Environment=HF_HOME=/opt/sn47-proxy/hf
+Environment=PROXY_CACHE_PATH=/opt/sn47-proxy/data/proxy-cache.sqlite
+Environment=BTCLI=/opt/sn47-proxy/.venv/bin/btcli
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/sn47-proxy/.venv/bin/python -m sn47im.proxy --host 0.0.0.0 --port 8093
+Restart=on-failure
+RestartSec=10
+
+# Be polite on the shared box
+CPUQuota=400%
+MemoryMax=10G
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+
+# Hardening
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/opt/sn47-proxy/data /opt/sn47-proxy/hf -/opt/sn47-proxy/.bittensor
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

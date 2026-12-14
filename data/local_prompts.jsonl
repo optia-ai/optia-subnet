@@ -1,0 +1,13 @@
+# Local (Google Maps) seed queries for the local task. Fields: prompt, location, language, city, optional business.
+{"task": "local", "prompt": "dentist in Austin TX", "location": "US", "language": "en", "city": "Austin"}
+{"task": "local", "prompt": "emergency plumber Chicago", "location": "US", "language": "en", "city": "Chicago"}
+{"task": "local", "prompt": "personal injury lawyer Miami", "location": "US", "language": "en", "city": "Miami"}
+{"task": "local", "prompt": "best coffee shop Brooklyn", "location": "US", "language": "en", "city": "Brooklyn"}
+{"task": "local", "prompt": "roofing contractor Dallas", "location": "US", "language": "en", "city": "Dallas"}
+{"task": "local", "prompt": "vet clinic San Diego", "location": "US", "language": "en", "city": "San Diego"}
+{"task": "local", "prompt": "med spa Scottsdale", "location": "US", "language": "en", "city": "Scottsdale"}
+{"task": "local", "prompt": "CPA firm Denver", "location": "US", "language": "en", "city": "Denver"}
+{"task": "local", "prompt": "dentista en Polanco CDMX", "location": "MX", "language": "es", "city": "Ciudad de México"}
+{"task": "local", "prompt": "abogado laboral Guadalajara", "location": "MX", "language": "es", "city": "Guadalajara"}
+{"task": "local", "prompt": "gimnasio en Monterrey", "location": "MX", "language": "es", "city": "Monterrey"}
+{"task": "local", "prompt": "restaurante de mariscos Cancún", "location": "MX", "language": "es", "city": "Cancún"}

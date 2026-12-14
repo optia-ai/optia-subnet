@@ -1,0 +1,100 @@
+# Changelog
+
+Versions follow `MAJOR.MINOR.PATCH`. A change to the wire protocol bumps `PROTOCOL_VERSION` in `sn47im/__init__.py`; validators stop sending jobs to miners below it.
+
+## 1.1.1 (Dec 13 2026, paid)
+
+`PROTOCOL_VERSION` stays 2. No change for miners to make.
+
+- **Miners are paid.** `SN47_BURN_FORCE` defaults to 0 (was 1.0): the miner slot is no longer burned, and miners share the fair-pay budget B (1.5× the cost of each passed job, 20% to 100% of the slot). Unused budget: see docs/incentive.md. Scores and moving averages from 1.1.0 carry over.
+- **Stake rewards start with the week of Dec 14 2026:** keep the alpha you earn staked for a weekly bonus of up to 30%, starting at 15% and rising 5 points each week you keep holding (replaces the flat up-to-50% planned in 1.1.0). A week whose lowest stake is under half of the previous week's restarts at 15%. Streaks persist in `state/stake_rewards/streaks.json`. Paid as SN47 stake each Monday.
+- This step shipped the same day it was announced, without the usual 7 days' notice.
+- `SN47_BURN_FORCE=1.0` stays the kill switch.
+- **Hotkey cap:** up to 3 hotkeys per coldkey earn as separate miners (`SN47_MAX_HOTKEYS_PER_COLDKEY`); a 4th or later shares the reward of that coldkey's lowest-scoring earning hotkey. The same cap of 3 applies per /24 (`SN47_MAX_HOTKEYS_PER_NET24`), replacing "one reward per coldkey or /24". Copying hotkeys still share one reward.
+- **Humanizer improvement bar:** full fair pay (1.5× cost) only for rewrites scoring at least 90% of the best 7-day top-3 humanizer quality seen so far; below it, 0.25× cost, and the humanizer pool shrinks by the same proportion. The bar only rises, except that a detector version change resets it. Published daily (`humanizer_bar`, `humanizer_pay_factor` in the public feed). Knobs: `SN47_HUMANIZER_BAR_FRACTION`, `SN47_HUMANIZER_BELOW_BAR_MULT`.
+- Humanizer pool weights are now quality² (was quality), like the data pools, so beating peers pays more.
+- Stake rewards have a weekly cap (`SN47_STAKE_REWARD_INFLOW_CAP`, default 0.30); when it binds, every bonus scales down by the same factor.
+- The detector proxy's `/detect` reply now includes each detector's version.
+- Fixed: `sn47 stake-rewards` and `sn47 bench humanizer` now pass their own options (`--week`, `--date`, `--n`) through unchanged.
+- The validator warns when it runs paid with no unused-budget address pinned.
+
+## 1.1.0 (Dec 13 2026, scored only)
+
+`PROTOCOL_VERSION` 2. The change is additive: protocol-1 miners keep getting every task except `humanizer`. Burn stays 100% (`SN47_BURN_FORCE=1.0`) until the paid step announced in UPCOMING.md.
+
+**New task: `humanizer` (30%)**
+- Miners rewrite an AI-written marketing draft (about 300 to 400 words) so it reads as human.
+- Gates in order: hygiene, integrity, at least 20% edited, dedup, meaning (bge-m3 similarity at least 0.85), an open AI detector on CPU. Every 6 hours the passing rewrites are ranked by the open detector: the day's top 100 get a quality judge (readability at least 7, no factual changes), the top 25 GPTZero and the top 5 Pangram.
+- Score = (detectors passed / 3)² × readability / 10, with a 0.02 floor (also for rewrites outside the day's top 100). Quality is a 7-day moving average; 4 scored jobs a day for full activity.
+- Validators need the Optia detector proxy (`OPTIA_DETECTOR_URL`, `OPTIA_DETECTOR_HOTKEY`; requests signed by the validator hotkey); without it they send no humanizer jobs.
+- New `sn47im/proxy`: the detector proxy (`/detect`, `/embed`, `/judge`, btauth/1, validators only, cached by text hash so every validator gets identical scores).
+- Reference worker rewrites through OpenRouter (`SN47_HUMANIZER_MODEL`).
+
+**Pools and pay**
+- Shares: answer 28%, serp 17.5%, keywords 7%, backlinks 7%, signals 7%, local 3.5%, humanizer 30% (data 70 / humanizer 30).
+- Fair-pay budget B: each passed job earns 1.5× its unit cost, converted to alpha at the pool's 1 h average price. B = fair pay ÷ miner slot, kept between 20% and 100%. Outside miners share B by score. Unused budget: see docs/incentive.md.
+- A pool with no qualifying miners passes its share to the pools that have miners (it used to burn).
+
+**Spot checks and cost**
+- Spot checks are a per-miner daily floor instead of 15% of jobs: at least 5 random `serp` and 1 random `answer` check per miner a day (`SN47_SPOT_PER_MINER_DAY`). Other tasks rely on agreement, canaries and freshness on every job. Canaries are re-run by the validator only when every miner missed.
+- A failed spot check (serp, or an answer far from the validator's run while another miner matches it) zeroes that miner's weight in every pool for 24 h.
+- Hard cost cap of $10 a day on the validator's paid calls (`SN47_COST_CAP_USD_DAY`, `state/costs.json`); past it they are skipped and logged.
+- `sn47 bench humanizer` runs daily (15 texts, open detector + GPTZero) or `--weekly` (20 texts, HumanizerBench's 6 detectors + Binoculars).
+
+**Speed**
+- Job score = accuracy × (1 − w) + speed × w. w is 25% serp, 15% other data and answer, 0% humanizer. Speed counts only once accuracy is at least 0.5. Per-task target times.
+
+**Stake rewards**
+- Weekly bonus of up to 50% of the alpha a miner earned, scaled by the lowest SN47 stake its coldkey held at 6 random blocks in the week. `sn47 stake-rewards` computes it (read-only) and writes the payout list.
+
+**Tools**
+- `sn47 bench humanizer`: self-run benchmark on the HumanizerBench method (best miner and top-3 ensemble).
+- Validator writes `state/humanizer.jsonl` and a public summary `state/public/daily.json` (also in `--no-weights` shadow mode).
+- `sn47 sim --budget` prints B and the weights at several volumes.
+- Miner start logs the stake-rewards line.
+
+## 1.0.1 (first public release, Dec 2026)
+
+Release review before go-live. `PROTOCOL_VERSION` stays 1: the wire format is unchanged, only validation is stricter.
+
+**Launch policy**
+- Burn defaults to 100% (`SN47_BURN_FORCE=1.0`): miners are scored and ranked, not paid. The pool gate is opt-in with `SN47_BURN_FORCE=-1`. Paid steps will come in tagged releases, announced in UPCOMING.md first.
+- The validator burns to the UID of the owner hotkey named in the metagraph, and sets no weights if that hotkey is not registered.
+
+**Validator safety**
+- Schema limits on every miner result: finite numbers only, no negative counts or prices, strings up to 200,000 characters, lists up to 1,000 items. A negative keyword volume used to crash the whole round (so no weights were set), and a NaN timestamp passed every freshness check.
+- One failing job no longer stops a round; weights are set at the end of every round, and a failed btcli call is retried after 25 blocks.
+- Miner replies are read with a size cap (8 MB) and a total time limit.
+- No jobs to, and no evidence fetches from, private, loopback or link-local addresses; evidence redirects are checked hop by hop.
+- `btcli weights set` is called without `--raw-u16` and `--dry-run` (both unverified on btcli 11). Weights go as fractions; the burn-only call is exactly `--uids 0 --weights 1`. The validator's `--dry-run` now logs the command instead of running btcli.
+
+**Scoring**
+- Sybil clusters split their cap in proportion to each member's score. Before, an idle hotkey declaring an axon IP in a working miner's /24 took half of its reward.
+- `serp` spot checks: a result that barely overlaps the validator's own fetch scores 0, leaves the consensus and counts against reliability. This stops rings that invent the same data with different timestamps.
+- `keywords` spot checks no longer score honest volumes 0 when the validator's reference has no volume.
+- NaN-safe clamping everywhere a score is bounded.
+
+**Miners**
+- New answer engine `gemini` (google/gemini-3.8-flash), matching Optia's engines.
+- Reference worker sends the same OpenRouter request as Optia's live scans: one search per answer, native search for ChatGPT and Claude, the web plugin for Gemini, low reasoning effort for ChatGPT and Gemini. It also reads answers returned as content parts.
+- The validator allowlist refresh (a btcli call) no longer blocks the miner's event loop.
+
+**Repo**
+- `bittensor==11.3.2` pinned in Docker and docs, `bittensor-wallet<5`.
+- `scripts/auto_update.sh` rolls back to the previous commit (not a tag name) and skips a tag whose tests failed.
+- Simulation adds colluding, IP-spoofing, malformed-result and cheap-model miners; `sn47 sim --burn -1` shows the release burn. 33 tests.
+
+## 1.0.0 (Dec 1 2026, never deployed)
+
+- Six task pools: answer (40%), serp (25%), keywords (10%), backlinks (10%), local (5%), signals (10%). Empty pools burn.
+- Data tasks replace every DataForSEO endpoint Optia uses (DESIGN.md section 1.2). DataForSEO is never required.
+- Evidence checks for backlinks and signals; freshness check (`fetched_at`) on every data task; best-peer consensus; extras gated on core accuracy.
+- Coldkey clusters added to the /24 and copy-pair sybil rules.
+- Validators route jobs by each miner's `GET /info` (tasks, engines, search engines).
+- Reference miner: OpenRouter (answer), Serper (serp, local), Google Autocomplete (keywords), site + Wikipedia + Reddit + Serper (signals).
+- `sn47` CLI: doctor, miner test, miner start, validator start, leaderboard, sim.
+- Docs: miner, validator, incentive, miner policy. Docker, PM2 and auto-update.
+
+## 0.1.0 (Nov 14 2026, never deployed)
+
+- Answer task only: commit-reveal, signed HTTP, agreement + spot + citations + SERP + speed scoring, canaries, pool-gated burn.

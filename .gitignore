@@ -1,0 +1,43 @@
+# Python and tooling
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Secrets: keys live in .env, which is never committed. The *.example templates are.
+.env
+.env.*
+!.env.*.example
+*.pem
+*.key
+*.pw
+secrets/
+
+# Bittensor wallets (coldkeys, hotkeys) must never be in the repo
+wallets/
+.bittensor/
+coldkey
+coldkeypub.txt
+hotkeys/
+
+# Validator and miner runtime data (scores, product data, logs)
+state/
+*.jsonl.gz
+*.log
+logs/
+.sn47-bad-tag
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
+.claude/

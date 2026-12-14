@@ -1,0 +1,14 @@
+.venv
+state
+.env
+.env.*
+!.env.*.example
+.git
+__pycache__
+.pytest_cache
+.ruff_cache
+*.egg-info
+wallets
+.bittensor
+*.log
+.DS_Store
