@@ -63,3 +63,18 @@ def test_humanizer_pay_factor_counts_at_most_n_rewrites_per_miner(tmp_path):
     assert [v._humanizer_pay_slot(7, t) for _ in range(5)] == [True, True, True, False, False]
     assert v._humanizer_pay_slot(8, t) is True                             # per miner
     assert v._humanizer_pay_slot(7, t + 86_400) is True                    # resets each UTC day
+
+
+def test_pangram_only_bench_is_labelled_and_published(tmp_path):
+    import json
+
+    from sn47im import publish
+    from sn47im.bench import humanizerbench as hb
+    out = tmp_path / "bench"
+    assert hb.main(["--dry-run-fakes", "--mode", "pangram", "--baseline", "--out-dir", str(out), "--n", "4",
+                    "--date", "2026-12-14"]) == 0
+    d = json.loads((out / "humanizer-2026-12-14.json").read_text())
+    assert d["label"] == hb.PANGRAM_LABEL and d["comparable"] is False and d["detectors"] == ["pangram"]
+    assert "raw_draft" in d["systems"] and d["n_texts"] == 4
+    pub = publish._bench(str(tmp_path), "2026-12-14")
+    assert pub["label"] == hb.PANGRAM_LABEL and pub["comparable"] is False and "best_miner" in pub["bypass"]

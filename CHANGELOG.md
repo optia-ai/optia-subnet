@@ -2,6 +2,13 @@
 
 Versions follow `MAJOR.MINOR.PATCH`. A change to the wire protocol bumps `PROTOCOL_VERSION` in `sn47im/__init__.py`; validators stop sending jobs to miners below it.
 
+## 1.1.8 (Dec 14 2026, benchmark and public feed)
+
+Validators: update and restart (includes 1.1.6 and 1.1.7). Miners need nothing.
+
+- `sn47 bench humanizer --pangram`: 20 fresh texts, the best humanizer miner, Pangram as the only detector (about $3.50 a run; `--baseline` also scores the raw drafts, about $7). Labelled "self-run, Pangram-only bypass (not HumanizerBench-comparable)" and `comparable: false`. Billed to the proxy's weekly bench cap. Embeddings come from the proxy's bge-m3 when OPENAI_API_KEY is not set.
+- The public feed's `humanizer_bench` carries the run's own label, `comparable`, its detectors and the bypass per system.
+
 ## 1.1.7 (Dec 14 2026, validator and stake rewards)
 
 Validators: update and restart (includes 1.1.6). Miners need nothing. Fixes from a private miner report (thank you to the reporter).

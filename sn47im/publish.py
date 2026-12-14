@@ -67,8 +67,11 @@ def _bench(state_dir: str, day: str) -> dict | None:
         return None
     sysd = d.get("systems", {})
     pick = lambda k: (sysd.get(k) or {}).get("composite")  # noqa: E731
-    return {"label": "self-run, HumanizerBench method", "date": d.get("date"), "best_miner": pick("best_miner"),
-            "ensemble": pick("ensemble"), "raw_draft": pick("raw_draft")}
+    bypass = lambda k: (sysd.get(k) or {}).get("bypass")  # noqa: E731
+    return {"label": d.get("label") or "self-run, HumanizerBench method", "comparable": d.get("comparable", True),
+            "detectors": d.get("detectors"), "date": d.get("date"), "best_miner": pick("best_miner"),
+            "ensemble": pick("ensemble"), "raw_draft": pick("raw_draft"),
+            "bypass": {k: bypass(k) for k in ("best_miner", "ensemble", "raw_draft") if bypass(k) is not None}}
 
 
 def _humanizer_bar(state_dir: str) -> dict | None:

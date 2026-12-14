@@ -48,6 +48,10 @@ import httpx
 # ---------------------------------------------------------------------------------------------------
 LABEL = "self-run, HumanizerBench method"
 METHOD = "HumanizerBench methodology 1.3.0 (humanizerbench.com), self-run"
+# Pangram-only mode: the method's texts, meaning, readability and penalties, but ONE detector. Its bypass and
+# composite are a trend line for SN47, NOT comparable with HumanizerBench scores (which average 6 detectors).
+PANGRAM_LABEL = "self-run, Pangram-only bypass (not HumanizerBench-comparable)"
+PANGRAM_METHOD = "HumanizerBench methodology 1.3.0 texts and scoring, Pangram as the only detector, self-run"
 HB_METHODOLOGY_VERSION = "1.3.0"   # humanizerbench.com/methodology/ and CHANGES.md (Oct 2026 onward)
 HB_SCORING_VERSION = "1.4.0"       # CHANGES.md: per-test bypass = mean of detector scores (was median)
 HB_PROMPT_SET_VERSION = "1.0.0"    # data/cycles/December 2026/commit.json
@@ -522,7 +526,7 @@ async def run_day(date: dt.date | str, *, systems: dict[str, System], llm: LLM |
                   detectors: dict[str, Detector], embed: Embed, readability: Readability,
                   out_dir: str | os.PathLike, n: int = 30, system_meta: dict[str, dict] | None = None,
                   baselines: Iterable[str] = ("raw_draft",), secret: str = "", concurrency: int = 8,
-                  texts: list[SourceText] | None = None) -> dict:
+                  texts: list[SourceText] | None = None, label: str = LABEL, method: str = METHOD) -> dict:
     """Run one day and write `out_dir/humanizer-YYYY-MM-DD.json` (public, no texts) plus
     `out_dir/private/humanizer-YYYY-MM-DD.json` (texts and rewrites, mode 0600). Returns the public dict.
 
@@ -658,8 +662,9 @@ async def run_day(date: dt.date | str, *, systems: dict[str, System], llm: LLM |
     nonce = day_nonce(day, secret)
     public = {
         "date": day.isoformat(),
-        "label": LABEL,
-        "method": METHOD,
+        "label": label,
+        "method": method,
+        "comparable": label == LABEL,
         "n_texts": len(texts),
         "detectors": available,
         "detectors_missing": missing,
@@ -680,7 +685,7 @@ async def run_day(date: dt.date | str, *, systems: dict[str, System], llm: LLM |
 
     out = Path(out_dir)
     private = {
-        "date": day.isoformat(), "label": LABEL, "nonce": nonce,
+        "date": day.isoformat(), "label": label, "nonce": nonce,
         "texts": [asdict(st) for st in texts],
         "results": {nm: [asdict(t) for t in results[nm]] for nm in names},
         "aggregates": aggs,
@@ -750,6 +755,19 @@ def openrouter_readability(api_key: str | None = None, *, model: str | None = No
         if not m:
             raise ValueError("judge returned no score")
         return normalize_readability(float(m.group(1)))
+
+    return call
+
+
+def proxy_embed(keypair=None, url: str | None = None, hotkey: str | None = None) -> Embed:
+    """bge-m3 embeddings from the Optia detector proxy (free, CPU). Used when OPENAI_API_KEY is not set; the
+    method's text-embedding-3-large is then replaced, which the Pangram-only label already says is not comparable."""
+    from ..humanizer import ProxyClient
+    client = ProxyClient(url=_need("OPTIA_DETECTOR_URL", url), keypair=keypair, hotkey=_need("OPTIA_DETECTOR_HOTKEY", hotkey))
+
+    async def call(texts: list[str]) -> list[list[float]]:
+        d = await client._post("/embed", {"texts": list(texts), "model": "bge-m3"})
+        return d["vectors"]
 
     return call
 
@@ -869,8 +887,12 @@ _REAL_ENV = ("OPENROUTER_API_KEY", "OPENAI_API_KEY", "OPTIA_DETECTOR_URL", "OPTI
 MODES = {
     "daily": {"n": 15, "detectors": ("raid", "gptzero"), "baselines": ()},
     "weekly": {"n": 20, "detectors": DETECTORS + ("binoculars",), "baselines": ("raw_draft",)},
+    # 1.1.7: Pangram only (no GPTZero key yet). 20 texts x ~350 words x $0.05/100 words = about $3.50 a run
+    # ($7 with the raw_draft baseline). Billed to the proxy's weekly bench cap, not the validator's daily one.
+    "pangram": {"n": 20, "detectors": ("pangram",), "baselines": ()},
 }
 BENCH_WEEKLY_CAP_USD = 30.0
+BENCH_PANGRAM_CAP_USD = 8.0      # a day; one run is about $3.50, $7 with the baseline
 
 
 def main(argv: list[str] | None = None, *, systems: dict[str, System] | None = None,
@@ -880,7 +902,9 @@ def main(argv: list[str] | None = None, *, systems: dict[str, System] | None = N
     ap.add_argument("--date", default=dt.datetime.now(dt.timezone.utc).date().isoformat(), help="YYYY-MM-DD (UTC)")
     ap.add_argument("--out-dir", default="state/bench")
     ap.add_argument("--mode", choices=sorted(MODES), default="daily",
-                    help="daily: 15 texts, open detector + GPTZero; weekly: 20 texts, all 6 detectors + Binoculars")
+                    help="daily: 15 texts, open detector + GPTZero; weekly: 20 texts, all 6 detectors + Binoculars; "
+                         "pangram: 20 texts, Pangram only (a trend line, not HumanizerBench-comparable)")
+    ap.add_argument("--baseline", action="store_true", help="also score the raw drafts (raw_draft baseline)")
     ap.add_argument("--n", type=int, default=None, help="number of source texts (default: 15 daily, 20 weekly)")
     ap.add_argument("--detectors", default=None, help="comma list, overrides the mode's detectors")
     ap.add_argument("--dry-run-fakes", action="store_true",
@@ -895,15 +919,18 @@ def main(argv: list[str] | None = None, *, systems: dict[str, System] | None = N
     mode = MODES[a.mode]
     n = a.n or mode["n"]
     det_names = tuple(x.strip() for x in a.detectors.split(",")) if a.detectors else mode["detectors"]
-    out_dir = a.out_dir if a.mode == "daily" else os.path.join(a.out_dir, "weekly")
+    out_dir = os.path.join(a.out_dir, "weekly") if a.mode == "weekly" else a.out_dir
+    baselines = tuple(mode["baselines"]) + (("raw_draft",) if a.baseline and "raw_draft" not in mode["baselines"] else ())
+    labels = dict(label=PANGRAM_LABEL, method=PANGRAM_METHOD) if a.mode == "pangram" else {}
 
     if a.dry_run_fakes:
-        fakes = {k: f for k, f in fake_systems().items() if k != "raw_draft" or mode["baselines"]}
+        fakes = {k: f for k, f in fake_systems().items() if k != "raw_draft" or baselines}
         kw = dict(systems=systems or fakes, llm=fake_llm, detectors=fake_detectors(det_names),
                   embed=fake_embed, readability=fake_readability)
         system_meta = system_meta or {"best_miner": {"uid": None}, "ensemble": {"uids": []}}
     else:
-        missing = [e for e in _REAL_ENV if not os.environ.get(e)]
+        need = [e for e in _REAL_ENV if not (a.mode == "pangram" and e == "OPENAI_API_KEY")]
+        missing = [e for e in need if not os.environ.get(e)]
         if missing:
             print("missing env: " + ", ".join(missing), file=sys.stderr)
             return 2
@@ -912,17 +939,21 @@ def main(argv: list[str] | None = None, *, systems: dict[str, System] | None = N
                   "(`sn47 bench humanizer` adds best_miner and ensemble)", file=sys.stderr)
         from ..costs import CostMeter
         os.makedirs(out_dir, exist_ok=True)
-        if a.mode == "daily":   # shares the validator's daily cap (state/costs.json next to state/bench/)
+        if a.mode == "pangram":  # its own file and cap; the proxy bills it to the weekly bench cap
+            meter = CostMeter(os.path.join(out_dir, "costs-pangram.json"), cap=BENCH_PANGRAM_CAP_USD)
+        elif a.mode == "daily":   # shares the validator's daily cap (state/costs.json next to state/bench/)
             meter = CostMeter(os.path.join(out_dir, "costs.json"),
                               others=[os.path.join(os.path.dirname(os.path.abspath(out_dir)), "costs.json")])
         else:
             meter = CostMeter(os.path.join(out_dir, "costs.json"), cap=BENCH_WEEKLY_CAP_USD)
         kw = dict(systems=systems or {"raw_draft": raw_draft}, llm=openrouter_llm(),
-                  detectors=proxy_detectors(keypair=keypair, names=det_names, purpose=a.mode, meter=meter),
-                  embed=openai_embed(), readability=openrouter_readability())
+                  detectors=proxy_detectors(keypair=keypair, names=det_names,
+                                            purpose="weekly" if a.mode == "pangram" else a.mode, meter=meter),
+                  embed=openai_embed() if os.environ.get("OPENAI_API_KEY") else proxy_embed(keypair=keypair),
+                  readability=openrouter_readability())
     try:
         res = asyncio.run(run_day(day, out_dir=out_dir, n=n, system_meta=system_meta, secret=secret,
-                                  baselines=mode["baselines"], **kw))
+                                  baselines=baselines, **labels, **kw))
     except Exception as e:
         print(f"bench failed: {type(e).__name__}: {e}", file=sys.stderr)
         return 1

@@ -234,7 +234,7 @@ def bench(a) -> int:
     through this validator's hotkey, then scores them with the HumanizerBench method (sn47im/bench)."""
     from .bench.humanizerbench import main as bench_main
     from .bench.humanizerbench import raw_draft
-    mode = ["--mode", "weekly" if a.weekly else "daily"]
+    mode = ["--mode", "pangram" if a.pangram else "weekly" if a.weekly else "daily"]
     if a.fakes:
         return bench_main(["--dry-run-fakes", "--out-dir", os.path.join(a.state_dir, "bench"), *mode, *a.args])
     from .chain import BtcliChain
@@ -278,6 +278,8 @@ def bench(a) -> int:
     # the raw-draft baseline barely moves: run it in the weekly run every BENCH_BASELINE_EVERY_WEEKS weeks
     baseline = a.weekly and time.gmtime().tm_yday // 7 % max(1, CFG.BENCH_BASELINE_EVERY_WEEKS) == 0
     systems = {"best_miner": best, "ensemble": ensemble, **({"raw_draft": raw_draft} if baseline else {})}
+    if a.pangram:   # one paid detector: the best miner only (the ensemble's pick used the open detector, off since 1.1.6)
+        systems = {"best_miner": best, **({"raw_draft": raw_draft} if "--baseline" in a.args else {})}
     return bench_main(["--out-dir", os.path.join(a.state_dir, "bench"), *mode, *a.args], systems=systems,
                       system_meta={"best_miner": {"uid": top[0]}, "ensemble": {"uids": top}}, keypair=kp)
 
@@ -352,6 +354,9 @@ def main(argv: list[str] | None = None) -> int:
     bh.add_argument("--state-dir", default=os.environ.get("SN47_STATE_DIR", "state"))
     bh.add_argument("--fakes", action="store_true", help="offline smoke test with fake models and miners")
     bh.add_argument("--weekly", action="store_true", help="full HumanizerBench method: 20 texts, 6 detectors + Binoculars")
+    bh.add_argument("--pangram", action="store_true",
+                    help="Pangram only: 20 texts, best miner, a trend line (not HumanizerBench-comparable); add --baseline "
+                         "to also score the raw drafts")
     bh.set_defaults(args=[])                      # other options (--date, --n, ...) go through to the runner
     bh.set_defaults(fn=bench)
     # stake-rewards and bench pass the options they don't know through, in order, to their own parsers

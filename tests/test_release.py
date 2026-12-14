@@ -22,7 +22,7 @@ def _addr() -> str:
 
 
 def test_paid_by_default():
-    assert __version__ == "1.1.7"
+    assert __version__ == "1.1.8"
     assert Config().BURN_FORCE == 0.0
 
 
