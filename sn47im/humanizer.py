@@ -272,6 +272,44 @@ class AnthropicJudge:
         return Verdict(float(d["readability"]), float(d["readability_input"]), int(d["factual_changes"]), bool(d["injection"]))
 
 
+class OpenRouterJudge:
+    """The same Claude Haiku 5.5 judge (JUDGE_SYSTEM, strict JSON schema, low effort) called through OpenRouter's
+    chat completions API. Used when OPENROUTER_API_KEY is set and ANTHROPIC_API_KEY is not. The key is read from
+    the environment, kept in a private attribute and never logged."""
+
+    MODEL = "anthropic/claude-haiku-5.5"
+    URL = "https://openrouter.ai/api/v1/chat/completions"
+
+    def __init__(self, transport=None, timeout: float = 60.0):
+        import os
+        self._key = os.environ.get("OPENROUTER_API_KEY", "").strip()
+        self._transport, self._timeout, self._client = transport, timeout, None
+
+    def __repr__(self) -> str:
+        return f"OpenRouterJudge(model={self.MODEL!r})"
+
+    async def judge(self, src: str, out: str) -> Verdict:
+        import httpx
+        if self._client is None:
+            self._client = httpx.AsyncClient(transport=self._transport, timeout=self._timeout)
+        body = {"model": self.MODEL, "max_tokens": 1024, "reasoning": {"effort": "low"},
+                "response_format": {"type": "json_schema",
+                                    "json_schema": {"name": "verdict", "strict": True, "schema": JUDGE_SCHEMA}},
+                "messages": [{"role": "system", "content": JUDGE_SYSTEM},
+                             {"role": "user", "content": f"<original>\n{src}\n</original>\n<rewrite>\n{out}\n</rewrite>"}]}
+        r = await self._client.post(self.URL, json=body, headers={"Authorization": f"Bearer {self._key}"})
+        if r.status_code >= 400:
+            raise RuntimeError(f"openrouter judge http {r.status_code}")
+        msg = r.json()["choices"][0]
+        if msg.get("finish_reason") in ("refusal", "content_filter"):
+            raise RuntimeError("judge refused")
+        text = (msg["message"].get("content") or "").strip()
+        if text.startswith("```"):
+            text = text.strip("`").removeprefix("json").strip()
+        d = json.loads(text)
+        return Verdict(float(d["readability"]), float(d["readability_input"]), int(d["factual_changes"]), bool(d["injection"]))
+
+
 # ---------------- the scorer ----------------
 @dataclass
 class Row:

@@ -506,18 +506,27 @@ class ClaudeJudge:
     ANTHROPIC_API_KEY itself; this class only checks that it is set."""
     name, paid = "judge", True
 
-    def __init__(self, client=None):
-        from ..humanizer import JUDGE_SYSTEM, AnthropicJudge
-        self.version = f"judge:{AnthropicJudge.MODEL}:{hashlib.sha256(JUDGE_SYSTEM.encode()).hexdigest()[:12]}"
-        self._client, self._judge = client, None
+    def __init__(self, client=None, transport=None):
+        from ..humanizer import JUDGE_SYSTEM, AnthropicJudge, OpenRouterJudge
+        self._client, self._transport, self._judge = client, transport, None
+        model = OpenRouterJudge.MODEL if self._via_openrouter() else AnthropicJudge.MODEL
+        self.version = f"judge:{model}:{hashlib.sha256(JUDGE_SYSTEM.encode()).hexdigest()[:12]}"
+
+    def _anthropic(self) -> bool:
+        return self._client is not None or (bool(os.environ.get("ANTHROPIC_API_KEY", "").strip()) and _has("anthropic"))
+
+    def _via_openrouter(self) -> bool:
+        """Fallback: no Anthropic key, but an OpenRouter key (same Haiku 5.5 model and prompt)."""
+        return not self._anthropic() and bool(os.environ.get("OPENROUTER_API_KEY", "").strip()) and _has("httpx")
 
     def available(self) -> bool:
-        return self._client is not None or (bool(os.environ.get("ANTHROPIC_API_KEY", "").strip()) and _has("anthropic"))
+        return self._anthropic() or self._via_openrouter()
 
     async def judge(self, src: str, out: str):
         if self._judge is None:
-            from ..humanizer import AnthropicJudge
-            self._judge = AnthropicJudge(self._client)
+            from ..humanizer import AnthropicJudge, OpenRouterJudge
+            self._judge = (OpenRouterJudge(self._transport) if self._via_openrouter()
+                           else AnthropicJudge(self._client))
         return await self._judge.judge(src, out)
 
 

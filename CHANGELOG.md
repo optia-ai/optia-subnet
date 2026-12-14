@@ -2,6 +2,12 @@
 
 Versions follow `MAJOR.MINOR.PATCH`. A change to the wire protocol bumps `PROTOCOL_VERSION` in `sn47im/__init__.py`; validators stop sending jobs to miners below it.
 
+## Unreleased (detector proxy only)
+
+Proxy operators: pull and restart `sn47-proxy`. Validators and miners need nothing.
+
+- The proxy's quality judge can run through OpenRouter (`OpenRouterJudge`, same Claude Haiku 5.5 model, prompt and JSON schema) when `OPENROUTER_API_KEY` is set and `ANTHROPIC_API_KEY` is not. Without any judge, rewrites that passed the edit gates were dropped before the paid detectors ran.
+
 ## 1.1.4 (Dec 14 2026, validator only)
 
 Validators: update and restart. Miners need nothing (protocol unchanged).
