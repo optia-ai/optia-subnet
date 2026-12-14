@@ -48,7 +48,7 @@ Unused miner budget accrues to the Optia Treasury and funds future miner pay and
 Each job goes to 3 miners. You score high when:
 1. **Your result is valid.** It matches the job, it's fetched after the job was issued, and it isn't empty.
 2. **It agrees with real data.** Agreement is measured against the closest other miner on the job, on every job. Canaries and freshness checks also run on every job.
-3. **Your evidence is real.** Backlink and signals URLs are fetched. Under 60% holding up scores the job 0.
+3. **Your evidence is real.** Backlink and signals URLs are fetched; a backlink page needs a real link to the target. Under 60% holding up, or over half that can't be loaded, scores the job 0.
 4. **It's complete.** Extras only pay once 1 to 3 are right.
 
 Identical results from two miners, fetch time included, count as a copy: both get 10%.

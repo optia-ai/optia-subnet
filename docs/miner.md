@@ -106,7 +106,7 @@ Payload models per task are in `sn47im/protocol.py`:
 | Task | Model | Must include |
 |---|---|---|
 | `answer` | `samples[]` (+ `serp[]`) | full text, citations, the model id that answered, start and finish times |
-| `serp` | `serp_result` | `engine` and `fetched_at`, organic results in rank order. `ai_overview` when Google shows one. For `google_ai_mode`, the AI answer and its sources |
+| `serp` | `serp_result` | `engine` and `fetched_at`, organic results in rank order. `ai_overview`: the overview when Google shows one, `{"present": false}` if you checked and there was none, `null` if you didn't check (scores neutral). For `google_ai_mode`, the AI answer and its sources |
 | `keywords` | `keywords` | a row for every requested keyword (at least 80%), with the volume fields filled where you have them, plus `ideas` |
 | `backlinks` | `backlinks` | `target` and `fetched_at`, totals, and evidence `links` (one per referring domain is best) |
 | `local` | `local` | the Maps pack in order, and `business` if `params.business` is set |
@@ -126,7 +126,7 @@ Payload models per task are in `sn47im/protocol.py`:
   - your data matches real data
   - it's fetched after the job was issued
   - it's complete, and it arrives early (speed is 25% of a serp score and 15% of other data and answer scores, and only counts once you're accurate)
-- **Evidence URLs are fetched.** Backlink and signals URLs that don't exist, or don't link to or name the target, zero the job.
+- **Evidence URLs are fetched.** A backlink page must have a real `<a href>` to the target domain; signals pages must name the brand or domain. Pages that don't exist or don't hold the evidence zero the job. Pages the validator can't load (blocked, timeouts) count as half a pass, and over half unloadable also zeroes the job.
 - **Per task**, your quality is a moving average of about your last 20 jobs (7 days for `humanizer`). You need at least 8 valid jobs a day per data task (20 for `answer`, 4 for `humanizer`) to be fully active.
 - **Humanizer:** your rewrite must keep the meaning and change at least 20% of the words. An open AI detector ranks every rewrite; the day's best get a quality judge and paid detectors (GPTZero, Pangram). Score = (detectors passed / 3)² × readability / 10. Gates and formula in `incentive.md`.
 - **Weight** per pool is quality² × reliability × activity, split with the other miners in that pool. Humanizer rewrites earn full pay only at or above the improvement bar (90% of the best top-3 quality so far; see `incentive.md`).

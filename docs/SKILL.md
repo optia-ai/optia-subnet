@@ -151,7 +151,7 @@ btcli axon set --netuid 47 --ip YOUR_PUBLIC_IP --port 8091 --wallet-name mywalle
 
 **Every job:** commit-reveal. You answer `POST /job` with a sha256 commit before the deadline (serp and local 90 s, keywords 120 s, signals 240 s, backlinks 300 s, answer 180 s, humanizer 90 s), then return the payload and salt on `POST /reveal`. Payload models per task are in `sn47im/protocol.py`.
 
-**Data tasks and answer:** each job goes to 3 miners. You score high when your result is valid (matches the job, fetched after the job was issued, not empty), agrees with real data (the closest other miner on the job, canaries, freshness), has real evidence (backlink and signals URLs are fetched; under 60% holding up scores the job 0) and is complete (extras pay only once the core is right). Identical results from two miners, fetch time included, count as a copy: both get 10%.
+**Data tasks and answer:** each job goes to 3 miners. You score high when your result is valid (matches the job, fetched after the job was issued, not empty), agrees with real data (the closest other miner on the job, canaries, freshness), has real evidence (backlink and signals URLs are fetched; a backlink page needs a real link to the target; under 60% holding up, or over half that can't be loaded, scores the job 0) and is complete (extras pay only once the core is right). Identical results from two miners, fetch time included, count as a copy: both get 10%.
 
 **Speed:** `job score = accuracy × (1 - w) + speed × w`, with `w` 25% for serp, 15% for the other data tasks and answer, 0% for humanizer. Speed counts only once accuracy is at least 0.5. Full speed credit at the target time (serp 2 s, keywords and local 3 s, answer 15 s, backlinks and signals 20 s), falling to 0 at the deadline.
 

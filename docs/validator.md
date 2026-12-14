@@ -106,7 +106,8 @@ Every number in `sn47im/config.py` can be overridden with an `SN47_` env var. Th
 | `SN47_HUMANIZER_JUDGE_TOP_DAY`, `SN47_HUMANIZER_PAID_TOP_DAY` | `100`, `gptzero:25,pangram:5` | how many of the day's best rewrites (by the free open detector) get the judge and each paid detector |
 | `SN47_JUDGE`, `ANTHROPIC_API_KEY` | `proxy` | `anthropic` runs the quality judge directly on Claude Haiku 5.5 instead of through the proxy |
 | `OPTIA_HUMANIZE_URL`, `OPTIA_HUMANIZE_TOKEN` | unset | Optia draft excerpts for humanizer jobs. Without it the validator uses `data/humanizer_seed.jsonl` |
-| `SN47_HUMANIZER_MAX_SCORED_DAY` | 500 | cap on scored humanizer jobs a day (detector cost) |
+| `SN47_HUMANIZER_MAX_SCORED_DAY` | 500 | cap on scored humanizer jobs a day (detector cost), paced across the UTC day |
+| `SN47_HUMANIZER_PACE_BURST` | 40 | how far ahead of the even pace the humanizer budget may run |
 
 **All validators must run the same shares and burn policy.** Weights that differ from consensus lose you vtrust. Only change them when a release changes them.
 

@@ -29,6 +29,8 @@ from .scoring import JobScore, MinerResult, _overlap_score, clip01, speed_score,
 DATA_TASKS = ("serp", "keywords", "backlinks", "local", "signals")
 MIN_PRECISION = 0.6        # share of sampled evidence URLs that must check out, else the job scores 0
 VERIFY_PER_MINER = 5       # evidence URLs the validator fetches per miner per job
+MAX_UNKNOWN = 0.5          # over this share of sampled evidence URLs the validator couldn't check, the job scores 0
+UNKNOWN_CREDIT = 0.5       # an unchecked URL (blocked, timeout) counts as half a pass
 
 
 def _result(task: str, p: Payload):
@@ -114,14 +116,28 @@ def _fill(values: list) -> float:
     return sum(1 for v in values if v not in (None, [], "")) / max(1, len(values))
 
 
+def _clear_majority(vals: list) -> object:
+    """Most common non-None value; None when there are no votes or the top two tie (no order-based winner)."""
+    top = Counter(x for x in vals if x is not None).most_common(2)
+    if not top or (len(top) == 2 and top[0][1] == top[1][1]):
+        return None
+    return top[0][0]
+
+
+def _ai_seen(r) -> bool | None:
+    """True/False if the miner checked for an AI overview, None if it didn't."""
+    return None if r is None or r.ai_overview is None else bool(r.ai_overview.present)
+
+
 # ---------------- per task ----------------
 def _score_serp(uid, r, others, ref) -> tuple[float, dict]:
     agree = _best([_overlap_score(_top_domains(r), _top_domains(o), 0.7) for o in others])
     spot = _overlap_score(_top_domains(r), _top_domains(ref), 0.7) if ref else agree
-    # AI overview presence must match the majority; if present, its source domains should overlap
-    mine_ai = bool(r.ai_overview and r.ai_overview.present)
-    maj = _majority([bool(o.ai_overview and o.ai_overview.present) for o in others] + ([bool(ref.ai_overview and ref.ai_overview.present)] if ref else []))
-    feat = 0.6 if maj is None else (1.0 if mine_ai == maj else 0.0)
+    # AI overview presence must match the majority of miners that checked for one. ai_overview None = not checked
+    # (unknown, left out of the vote); AiOverview(present=False) = checked, none shown. No vote or no check = 0.6.
+    mine_ai = _ai_seen(r)
+    maj = _clear_majority([_ai_seen(o) for o in others] + ([_ai_seen(ref)] if ref else []))
+    feat = 0.6 if maj is None or mine_ai is None else (1.0 if mine_ai == maj else 0.0)
     if mine_ai and maj:
         src = domains([s.url for s in r.ai_overview.sources])
         feat = 0.5 * feat + 0.5 * _best([_overlap_score(src, domains([s.url for s in o.ai_overview.sources]), 0.5)
@@ -133,6 +149,25 @@ def _score_serp(uid, r, others, ref) -> tuple[float, dict]:
         return 0.25 * agree + 0.15 * spot + 0.45 * feat + 0.15 * extras * _gate(core), dict(agreement=agree, spot=spot, ai=feat, paa=extras)
     g = _gate(max(agree, spot))
     return 0.45 * agree + 0.20 * spot + (0.20 * feat + 0.15 * extras) * g, dict(agreement=agree, spot=spot, ai=feat, paa=extras)
+
+
+def _cpc_close(a: float | None, b: float | None) -> float:
+    return 1.0 - min(1.0, abs((a or 0) - (b or 0)) / max(0.5, b or 0))
+
+
+def _numbers_close(m, p) -> float | None:
+    """How close my volume, AI volume and CPC are to one peer's, over the numbers that peer reports
+    (weights 0.6 / 0.2 / 0.2, renormalised). None when the peer reports none: it can't confirm or contradict mine."""
+    parts = []
+    if p.volume is not None:
+        parts.append((0.6, _log_close(m.volume, p.volume)))
+    if p.ai_volume is not None:
+        parts.append((0.2, _log_close(m.ai_volume, p.ai_volume)))
+    if p.cpc is not None:
+        parts.append((0.2, 0.0 if m.cpc is None else _cpc_close(m.cpc, p.cpc)))
+    if not parts:
+        return None
+    return sum(w * v for w, v in parts) / sum(w for w, _ in parts)
 
 
 def _score_keywords(uid, r, others, ref, job) -> tuple[float, dict]:
@@ -148,15 +183,19 @@ def _score_keywords(uid, r, others, ref, job) -> tuple[float, dict]:
             fills.append(0.0)
             continue
         peers = [ro[k] for ro in rows_of if k in ro]
+        checks = peers + ([ref_rows[k]] if ref_rows and k in ref_rows else [])
         if peers:
-            def close(p):
-                c = 0.6 * _log_close(m.volume, p.volume) + 0.2 * _log_close(m.ai_volume, p.ai_volume)
-                return c + 0.2 * (1.0 - min(1.0, abs((m.cpc or 0) - (p.cpc or 0)) / max(0.5, p.cpc or 0)))
-            closes.append(_best([close(p) for p in peers]))
+            c = [x for x in (_numbers_close(m, p) for p in peers) if x is not None]
+            if c:   # only peers that report numbers vote; a peer with none says nothing about mine
+                closes.append(max(c))
             ac.append(_best([jaccard({norm(a) for a in m.autocomplete}, {norm(a) for a in p.autocomplete}) for p in peers]))
         if ref_rows and k in ref_rows and ref_rows[k].volume is not None:   # a reference without volumes can't check them
             spots.append(_log_close(m.volume, ref_rows[k].volume))
-        fills.append(_fill([m.volume, m.monthly if len(m.monthly) == 12 else None, m.cpc, m.competition, m.intent, m.ai_volume, m.autocomplete]))
+        # numbers only count as complete once another miner (or the reference) confirms them
+        vol = m.volume if any(o.volume is not None and _log_close(m.volume, o.volume) >= 0.5 for o in checks) else None
+        aiv = m.ai_volume if any(o.ai_volume is not None and _log_close(m.ai_volume, o.ai_volume) >= 0.5 for o in checks) else None
+        cpc = m.cpc if m.cpc is not None and any(o.cpc is not None and _cpc_close(m.cpc, o.cpc) >= 0.5 for o in checks) else None
+        fills.append(_fill([vol, m.monthly if len(m.monthly) == 12 and vol is not None else None, cpc, m.competition, m.intent, aiv, m.autocomplete]))
     agree = statistics.mean(closes) if closes and others else 0.6
     spot = statistics.mean(spots) if spots else agree
     complete = statistics.mean(fills) if fills else 0.0
@@ -167,9 +206,19 @@ def _score_keywords(uid, r, others, ref, job) -> tuple[float, dict]:
     return s / 0.85, dict(agreement=agree, spot=spot, complete=complete, ideas=ideas, autocomplete=auto)
 
 
-def _precision(urls: list[str], verified: dict[str, bool]) -> float | None:
+def _evidence(urls: list[str], verified: dict[str, bool | None]) -> tuple[float | None, float]:
+    """(precision, unknown share) over this miner's sampled URLs. verified: True/False, or None when the validator
+    couldn't check the page (blocked, timeout, 5xx). An unknown counts as UNKNOWN_CREDIT of a pass, so blocked or
+    unreachable evidence is never free."""
     checked = [verified[u] for u in urls if u in verified]
-    return sum(checked) / len(checked) if checked else None
+    if not checked:
+        return None, 0.0
+    unknown = sum(1 for c in checked if c is None)
+    return (sum(1 for c in checked if c) + UNKNOWN_CREDIT * unknown) / len(checked), unknown / len(checked)
+
+
+def _precision(urls: list[str], verified: dict[str, bool | None]) -> float | None:
+    return _evidence(urls, verified)[0]
 
 
 def _score_backlinks(uid, r, others, verified, verified_domains) -> tuple[float, dict]:
@@ -210,7 +259,7 @@ def _signal_urls(r) -> list[str]:
 def _score_signals(uid, r, others, verified, verified_all) -> tuple[float, dict]:
     urls = _signal_urls(r)
     prec = _precision(urls, verified)
-    mine = {u for u in urls if verified.get(u, True)}
+    mine = {u for u in urls if verified.get(u, True) is not False}
     coverage = min(1.0, len(mine & verified_all) / max(1, len(verified_all)) / 0.5) if verified_all else (0.6 if not urls else 0.5)
     flags = []
     for attr in ("llms_txt", "sitemap"):
@@ -248,9 +297,11 @@ def evidence_urls(job: Job, p: Payload, rng, n: int = VERIFY_PER_MINER) -> list[
 
 
 def evidence_must_contain(job: Job) -> list[str]:
-    """What a fetched evidence page must contain: a link to the target domain, or the brand name."""
+    """What a fetched evidence page must hold: a real link to the target domain ("link:<domain>", backlinks),
+    or the brand name or domain in its text (signals)."""
     if job.task == "backlinks":
-        return [domain(job.params.get("target", ""))]
+        t = domain(job.params.get("target", ""))
+        return [f"link:{t}"] if t else []
     if job.task == "signals":
         return [job.params.get("brand", ""), domain(job.params.get("domain", ""))]
     return []
@@ -289,11 +340,14 @@ def score_task(job: Job, results: list[MinerResult], ref: Payload | None = None,
     if job.task in ("backlinks", "signals"):
         for uid in list(valid):
             urls = [lk.source_url for lk in valid[uid].links] if job.task == "backlinks" else _signal_urls(valid[uid])
-            prec = _precision(urls, verified)
-            if prec is not None and prec < MIN_PRECISION:
+            prec, unknown = _evidence(urls, verified)
+            if unknown > MAX_UNKNOWN:
+                out[uid] = JobScore(uid, 0.0, False, f"evidence unverifiable ({unknown:.0%} of sampled URLs could not be checked)")
+                del valid[uid]
+            elif prec is not None and prec < MIN_PRECISION:
                 out[uid] = JobScore(uid, 0.0, False, f"evidence failed ({prec:.0%} of sampled URLs checked out)")
                 del valid[uid]
-    verified_ok = {u for u, ok in verified.items() if ok}
+    verified_ok = {u for u, ok in verified.items() if ok is True}
     vdomains = domains(list(verified_ok))
     copies = find_data_copies(valid)
     copied = {u for pair in copies for u in pair}

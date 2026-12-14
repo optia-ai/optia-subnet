@@ -18,7 +18,9 @@ import json
 import logging
 import os
 import random
+import re
 import time
+from urllib.parse import urljoin
 from dataclasses import dataclass, field
 
 import httpx
@@ -26,7 +28,7 @@ import httpx
 from ..burn import PoolHistory, burn_fraction
 from ..chain import Neuron
 from ..config import CFG, Config
-from ..extract import mentions
+from ..extract import domain, mentions
 from ..netsafe import is_public_ip, read_capped, safe_get
 from .. import MIN_PROTOCOL
 from .. import publish
@@ -73,31 +75,73 @@ class HttpTransport:
 
 class EvidenceChecker:
     """Fetches evidence URLs that miners return (backlink source pages, review profiles, Reddit threads...).
-    Returns True if the page loads and contains one of the required strings, False if it is gone (404/410)
-    or loads without them, and None when it can't tell (blocked, timeout, 5xx): unknown never counts against a miner."""
+    Returns True if the page loads and holds the evidence, False if it is gone (404/410) or loads without it,
+    and None when it can't tell (blocked, timeout, 5xx). A must entry "link:<domain>" (backlinks) needs a real
+    <a href> to that domain or a subdomain; any other entry is a plain text match (signals: brand or domain).
+    A page that blocks the validator (401/403/429/503) is retried once with a browser user agent."""
 
     UA = "SN47-validator/1.0 (+https://tryoptia.com/ai-info)"
+    BROWSER_UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) "
+                  "Chrome/131.0 Safari/537.36")
+    RETRY_STATUS = (401, 403, 429, 503)
 
     def __init__(self, client: httpx.AsyncClient | None = None, timeout: float = 15.0, max_bytes: int = 3_000_000,
                  allow_private: bool = False):
         self.client = client or httpx.AsyncClient(headers={"User-Agent": self.UA})
         self.timeout, self.max_bytes, self.allow_private = timeout, max_bytes, allow_private
 
-    async def __call__(self, url: str, must: list[str]) -> bool | None:
+    async def _get(self, url: str, headers: dict | None = None):
         try:
-            got = await asyncio.wait_for(safe_get(self.client, url, self.max_bytes, self.timeout, self.allow_private),
-                                         self.timeout * 2)
+            return await asyncio.wait_for(safe_get(self.client, url, self.max_bytes, self.timeout, self.allow_private,
+                                                   headers=headers), self.timeout * 2)
         except Exception:
             return None
-        if got is None:          # refused: private address, bad scheme or a redirect loop. Unknown, not a failure.
+
+    async def __call__(self, url: str, must: list[str]) -> bool | None:
+        got = await self._get(url)
+        if got is not None and got[0] in self.RETRY_STATUS:
+            got = await self._get(url, {"User-Agent": self.BROWSER_UA}) or got
+        if got is None:          # refused (private address, bad scheme, redirect loop) or unreachable: unknown
             return None
         status, body = got
         if status in (404, 410):
             return False
         if status != 200:
             return None
-        text = body.decode("utf-8", "ignore").lower()
-        return any(m and m.lower() in text for m in must)
+        return page_has_evidence(url, body.decode("utf-8", "ignore"), must)
+
+
+_HREF = re.compile(r"""<a\b[^>]*?\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""", re.I)
+
+
+def links_to(page_url: str, html: str, target: str) -> bool:
+    """True if the page has an <a href> pointing at target (a bare domain) or one of its subdomains."""
+    t = domain(target)
+    if not t:
+        return False
+    for m in _HREF.finditer(html):
+        href = (m.group(1) or m.group(2) or m.group(3) or "").strip()
+        if not href or href.startswith(("#", "mailto:", "javascript:")):
+            continue
+        d = domain(urljoin(page_url, href))
+        if d == t or d.endswith("." + t):
+            return True
+    return False
+
+
+def page_has_evidence(page_url: str, html: str, must: list[str]) -> bool:
+    text = None
+    for m in must:
+        if not m:
+            continue
+        if m.startswith("link:"):
+            if links_to(page_url, html, m[5:]):
+                return True
+        else:
+            text = html.lower() if text is None else text
+            if m.lower() in text:
+                return True
+    return False
 
 
 @dataclass
@@ -302,7 +346,7 @@ class Validator:
         urls = sorted({u for r in results if r.payload and r.payload.task == job.task
                        for u in evidence_urls(job, r.payload, self.rng)})
         checks = await asyncio.gather(*(self.verifier(u, must) for u in urls)) if urls and must else []
-        verified = {u: ok for u, ok in zip(urls, checks) if ok is not None}
+        verified = dict(zip(urls, checks))   # None = couldn't check (blocked, timeout): see tasks._evidence
         ref = await spot_task if spot_task else None
         scores, copies = score_task(job, results, ref, verified, self.cfg)
         self.state.record(scores, copies, self.cfg, task=job.task)
@@ -366,7 +410,7 @@ class Validator:
                 f.write(json.dumps({"t": now, "job": job.job_id, "task": job.task, "kind": job.kind, "sched_key": job.sched_key, "query": job.prompt,
                                     "engine": job.engine, "params": job.params, "location": job.location, "language": job.language,
                                     "uid": r.uid, "score": round(s.score, 4), "result": res.model_dump(mode="json") if res else None,
-                                    "verified": {u: v for u, v in verified.items()}}, ensure_ascii=False) + "\n")
+                                    "verified": {u: v for u, v in verified.items() if v is not None}}, ensure_ascii=False) + "\n")
 
     async def run_job(self, job: Job, miners: list[Neuron]) -> dict:
         if job.task == "humanizer":

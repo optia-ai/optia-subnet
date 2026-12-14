@@ -366,6 +366,7 @@ class HumanizerScorer:
                 self.pending = list(d.get("pending", []))
                 self._last_batch = float(d.get("last_batch", 0.0))
                 self._qday, self._judged, self._paid = d.get("qday", ""), int(d.get("judged", 0)), dict(d.get("paid", {}))
+                self._day, self._used = d.get("day", ""), int(d.get("used", 0))   # a restart keeps the day's count
             except Exception as e:
                 log.warning("could not read %s: %r", pending_path, e)
 
@@ -375,14 +376,20 @@ class HumanizerScorer:
         tmp = self.pending_path + ".tmp"
         with open(tmp, "w") as f:
             json.dump({"pending": self.pending, "last_batch": self._last_batch, "qday": self._qday,
-                       "judged": self._judged, "paid": self._paid}, f)
+                       "judged": self._judged, "paid": self._paid, "day": self._day, "used": self._used}, f)
         os.replace(tmp, self.pending_path)
 
     def budget_left(self, now: float | None = None) -> int:
-        day = time.strftime("%Y-%m-%d", time.gmtime(now or time.time()))
+        """Rewrites that may still be scored right now. The day's HUMANIZER_MAX_SCORED_DAY is paced across the UTC
+        day (share of the day gone, plus HUMANIZER_PACE_BURST), so the budget never runs out in the first hours
+        and miners online later get the same chance at humanizer jobs."""
+        now = now or time.time()
+        day = time.strftime("%Y-%m-%d", time.gmtime(now))
         if day != self._day:
             self._day, self._used = day, 0
-        return max(0, self.cfg.HUMANIZER_MAX_SCORED_DAY - self._used)
+        total = self.cfg.HUMANIZER_MAX_SCORED_DAY
+        allowed = min(total, math.ceil(total * (now % 86_400) / 86_400) + self.cfg.HUMANIZER_PACE_BURST)
+        return max(0, allowed - self._used)
 
     def can_score(self, n: int = 3) -> bool:
         return self.ready and self.budget_left() >= n

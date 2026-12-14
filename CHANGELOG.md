@@ -2,7 +2,17 @@
 
 Versions follow `MAJOR.MINOR.PATCH`. A change to the wire protocol bumps `PROTOCOL_VERSION` in `sn47im/__init__.py`; validators stop sending jobs to miners below it.
 
-## Unreleased (detector proxy only)
+## 1.1.5 (Dec 14 2026, validator only)
+
+Validators: update and restart. Miners need nothing (protocol unchanged). Fixes from a private miner report (thank you, UID 229).
+
+- Backlinks evidence needs a real `<a href>` to the target domain or a subdomain; a page that only mentions the domain no longer passes. Signals keep the text match (mentions are what that task measures).
+- Evidence pages the validator can't check (403, 429, 5xx, timeouts) are retried once with a browser user agent, then count as half a pass. Over 50% unchecked in a miner's sample scores the job 0 ("evidence unverifiable").
+- SERP AI overview: only miners that checked for one vote. `ai_overview: null` means "not checked" and scores neutral (0.6); `{"present": false}` means "checked, none shown". A tie is neutral.
+- Keywords: volume, AI volume and CPC are compared only with peers that report them, so real numbers no longer lose to empty ones. Numbers count toward completeness only once another miner or the reference confirms them.
+- Humanizer: the daily scoring budget is paced across the UTC day (share of the day gone x 500, plus 40), so it no longer runs out in the first hours. The day's count survives a restart.
+
+## 1.1.4+proxy (detector proxy only)
 
 Proxy operators: pull and restart `sn47-proxy`. Validators and miners need nothing.
 
