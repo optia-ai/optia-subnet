@@ -1,0 +1,15 @@
+# Weekly Pangram-only humanizer benchmark (1.1.8). About $3.50 a run, billed to the detector proxy's weekly
+# bench cap. Writes state/bench/humanizer-YYYY-MM-DD.json, which the public feed picks up as humanizer_bench,
+# labelled "self-run, Pangram-only bypass (not HumanizerBench-comparable)".
+# Install: cp deploy/systemd/sn47-bench.* /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now sn47-bench.timer
+[Unit]
+Description=SN47 weekly humanizer benchmark (Pangram only)
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/sn47-validator
+EnvironmentFile=/opt/sn47-validator/.env
+ExecStart=/opt/sn47-validator/.venv/bin/sn47 bench humanizer --wallet sn_owner --hotkey default --btcli /opt/bt11/bin/btcli --state-dir /opt/sn47-validator/state --pangram
+TimeoutStartSec=2h
+Nice=10
