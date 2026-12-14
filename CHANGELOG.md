@@ -2,6 +2,15 @@
 
 Versions follow `MAJOR.MINOR.PATCH`. A change to the wire protocol bumps `PROTOCOL_VERSION` in `sn47im/__init__.py`; validators stop sending jobs to miners below it.
 
+## 1.1.2 (Dec 13 2026, docs only)
+
+No code change; nothing for miners or validators to update.
+
+- New `docs/SKILL.md`: a skill file an AI agent (Claude Code, Cursor and similar) can follow to set up, register, run and verify a miner. Linked from README, docs/miner.md and llms.txt.
+- docs/miner.md: btcli examples use `--wallet-name` and `--hotkey`.
+- docs/incentive.md: Optia's own declared miners are scored like any miner, count toward the hotkey caps, and get no stake rewards.
+- docs/miner-policy.md: hotkey farm rule matches 1.1.1 (up to 3 per coldkey and per /24 earn separately).
+
 ## 1.1.1 (Dec 13 2026, paid)
 
 `PROTOCOL_VERSION` stays 2. No change for miners to make.
@@ -17,6 +26,9 @@ Versions follow `MAJOR.MINOR.PATCH`. A change to the wire protocol bumps `PROTOC
 - The detector proxy's `/detect` reply now includes each detector's version.
 - Fixed: `sn47 stake-rewards` and `sn47 bench humanizer` now pass their own options (`--week`, `--date`, `--n`) through unchanged.
 - The validator warns when it runs paid with no unused-budget address pinned.
+- Fixed: `sn47 miner start` under systemd or PM2 without an activated venv now finds the venv's btcli, so the validator allowlist loads instead of refusing every job (403).
+- Fixed: in `.env`, an empty line such as `SERPER_API_KEY=` (as in the examples) no longer hides a value appended further down.
+- `OPTIA_COLDKEYS`: Optia's declared miner coldkeys, scored like any miner and excluded from stake rewards (with `OPTIA_HOTKEYS`).
 
 ## 1.1.0 (Dec 13 2026, scored only)
 

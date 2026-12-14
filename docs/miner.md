@@ -13,6 +13,8 @@ The data powers [Optia](https://tryoptia.com). The full design is in [`../DESIGN
 
 Read the [miner policy](miner-policy.md) before you start. Breaking it gets your hotkey ignored.
 
+**Using an AI agent?** Give it [`SKILL.md`](SKILL.md): a step-by-step skill file (Claude Code, Cursor and similar) that takes you from zero to a registered, scoring miner without your coldkey or API keys ever leaving your hands.
+
 **Stake rewards:** keep the SN47 alpha you earn staked and get a weekly bonus of up to 30%, starting at 15% and rising 5 points each week you keep holding, paid as SN47 stake. Sell it and the bonus shrinks to match; sell more than half and the rate restarts at 15%. Details in [`incentive.md`](incentive.md#stake-rewards-hold-your-alpha-earn-up-to-30-more).
 
 ## 1. What you need
@@ -39,9 +41,9 @@ sn47 miner test                   # runs one job per task locally and checks it 
 Register your hotkey, start the miner and publish your endpoint. You sign these with your own keys:
 
 ```bash
-btcli subnets register --netuid 47 --wallet YOURWALLET --wallet-hotkey default
+btcli subnets register --netuid 47 --wallet-name YOURWALLET --hotkey default
 sn47 miner start --wallet YOURWALLET --hotkey default --port 8091
-btcli axon set --netuid 47 --ip YOUR_PUBLIC_IP --port 8091 --wallet YOURWALLET --wallet-hotkey default
+btcli axon set --netuid 47 --ip YOUR_PUBLIC_IP --port 8091 --wallet-name YOURWALLET --hotkey default
 ```
 
 To keep it running, use PM2 (`pm2 start miner.config.js`) or Docker (`docker compose up -d miner`). Both are in this repo.

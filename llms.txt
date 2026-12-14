@@ -5,6 +5,7 @@
 ## Docs
 - [Design](DESIGN.md): tasks, protocol, scoring, weights, burn, roadmap
 - [Miner guide](docs/miner.md): setup, tasks, data sources, payloads, tips
+- [Miner skill](docs/SKILL.md): step-by-step skill for an AI agent: install, register, run, verify, scoring, troubleshooting
 - [Validator guide](docs/validator.md): setup, config, costs, safety checklist
 - [Incentive mechanism](docs/incentive.md): short explanation of pools and scoring
 - [Miner policy](docs/miner-policy.md): rules every miner accepts

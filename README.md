@@ -30,6 +30,7 @@ Pools with no qualifying miners pass their share to the pools that have miners. 
 | validate | [docs/validator.md](docs/validator.md) |
 | understand scoring | [docs/incentive.md](docs/incentive.md), full detail in [DESIGN.md](DESIGN.md) |
 | use an AI agent on this repo | [AGENTS.md](AGENTS.md), [llms.txt](llms.txt) |
+| have my AI agent set up a miner | [docs/SKILL.md](docs/SKILL.md): a skill file for Claude Code, Cursor and similar agents, zero to a scoring miner |
 | see what's changing | [CHANGELOG.md](CHANGELOG.md), [UPCOMING.md](UPCOMING.md) |
 
 ```bash

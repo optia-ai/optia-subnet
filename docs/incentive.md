@@ -14,6 +14,7 @@ The full formulas are in [`../DESIGN.md`](../DESIGN.md) sections 4 to 6. This pa
 - Weeks run Monday 00:00 UTC to Monday 00:00 UTC. Payouts are sent as stake to your coldkey after the week closes.
 - **The first week runs Monday Dec 14 to Monday Dec 21 2026**, paid that Monday.
 - Counted per coldkey across all your hotkeys on SN47.
+- Optia runs its own declared miners (coldkeys in `OPTIA_COLDKEYS`, hotkeys in `OPTIA_HOTKEYS`, both in `sn47im/config.py`). They are scored like any miner, count toward the hotkey caps like any miner, and never get stake rewards.
 - The weekly total is capped. If the bonuses add up to more than the cap, every bonus is scaled down by the same factor.
 
 ## Seven task pools

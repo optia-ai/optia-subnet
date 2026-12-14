@@ -32,7 +32,7 @@ By serving SN47 jobs you agree to the following. Validators may ignore hotkeys t
 
 ## 5. Fair play
 
-- **No hotkey farms.** Hotkeys sharing a coldkey or a /24 IP range are already treated as one miner.
+- **No hotkey farms.** Up to 3 hotkeys per coldkey, and per /24 IP range, earn as separate miners. A 4th or later shares a reward with the lowest of those 3. Hotkeys that copy each other share one reward.
 - **Don't game consensus:** no colluding with other miners to submit matching fake data. Spot checks and evidence checks exist for this.
 - **Report bugs** in scoring privately to security@tryoptia.com. Don't exploit them. Valid reports are rewarded at the owner's discretion.
 
