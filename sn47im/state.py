@@ -13,6 +13,10 @@ from .scoring import JobScore
 
 DAY = 86_400.0
 SPOT_FAIL = "failed spot check"   # JobScore.reason of a failed spot check: a strike
+# 1.1.11: humanizer scores recorded before the Optia validator ran 1.1.6 rules (Dec 14 2026 20:26:21 UTC) were
+# scored with the open detector counting. They are capped at the humanizer floor on load (idempotent).
+HUMANIZER_LEGACY_BEFORE = 1_797_279_981.0
+HUMANIZER_LEGACY_CAP = 0.02   # = humanizer.FLOOR
 
 
 @dataclass
@@ -339,9 +343,22 @@ class ScoreState:
         if not os.path.exists(path):
             return cls()
         d = json.load(open(path))
-        return cls(miners={int(k): MinerStats(**v) for k, v in d.get("miners", {}).items()},
-                   copy_pairs=[tuple(x) for x in d.get("copy_pairs", [])],
-                   last_weights_block=d.get("last_weights_block", 0), ledger=d.get("ledger", {}))
+        st = cls(miners={int(k): MinerStats(**v) for k, v in d.get("miners", {}).items()},
+                 copy_pairs=[tuple(x) for x in d.get("copy_pairs", [])],
+                 last_weights_block=d.get("last_weights_block", 0), ledger=d.get("ledger", {}))
+        st.legacy_capped = st.cap_legacy_humanizer()   # not persisted: for the startup log
+        return st
+
+    def cap_legacy_humanizer(self, before: float = HUMANIZER_LEGACY_BEFORE,
+                             cap: float = HUMANIZER_LEGACY_CAP) -> int:
+        """Cap humanizer scores recorded before `before` at `cap`. Returns how many changed. Safe to repeat."""
+        n = 0
+        for m in self.miners.values():
+            for x in m.hs:
+                if x[0] < before and x[1] > cap:
+                    x[1] = cap
+                    n += 1
+        return n
 
 
 def to_u16(weights: dict[int, float]) -> tuple[list[int], list[int]]:

@@ -2,6 +2,14 @@
 
 Versions follow `MAJOR.MINOR.PATCH`. A change to the wire protocol bumps `PROTOCOL_VERSION` in `sn47im/__init__.py`; validators stop sending jobs to miners below it.
 
+## 1.1.11 (Dec 15 2026, humanizer pay)
+
+Validators: update and restart. Miners need nothing. Fixes from a private miner report (thank you to the reporter).
+
+- Humanizer scores recorded before the Optia validator ran the 1.1.6 rules (before Dec 14 2026 20:26:21 UTC) are capped at the floor (0.02) when the state loads. They were scored with the open detector counting and still lifted one miner's 7-day quality and its share of the humanizer pool.
+- Improvement bar: a scoring-rules change now restarts the bar, like a detector version change. After any restart the bar counts only rewrites scored since then (`since`, published), so old scores cannot lift it again. It is 0 (full pay) until the next daily update.
+- Effect on the live validator: the bar had ratcheted to 0.0253, above the floor, so every passing rewrite was paid 0.25x and the humanizer pool had shrunk to 1/6. The first humanizer batch after the restart resets it; the pool recovers over 24 hours as the 0.25x batches leave the ledger.
+
 ## 1.1.10 (Dec 14 2026, benchmark only)
 
 Nobody needs to restart: only `sn47 bench humanizer` changed.

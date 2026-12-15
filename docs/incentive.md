@@ -41,7 +41,7 @@ Miners are paid for the work they do, not a fixed slice of emission.
 - Fair pay over the last 24 h is converted to alpha at the pool's average price over the last hour.
 - **B** = fair pay ÷ the value of the miner slot, kept between 20% and 100%.
 - B is what outside miners share, split into the pools above by score.
-- **Humanizer improvement bar:** a humanizer rewrite earns the full 1.5× only if it scores at least 90% of the best 7-day quality of the top 3 humanizer miners seen so far. Below the bar it earns 0.25× its cost, and the humanizer pool shrinks by the same proportion. The bar only rises, except that it restarts when a detector changes version. It is published daily.
+- **Humanizer improvement bar:** a humanizer rewrite earns the full 1.5× only if it scores at least 90% of the best 7-day quality of the top 3 humanizer miners seen so far. Below the bar it earns 0.25× its cost, and the humanizer pool shrinks by the same proportion. The bar only rises, except that it restarts when a detector changes version or the scoring rules change. After a restart it counts only rewrites scored since then, and it is 0 (full pay) until the next daily update. It is published daily.
 
 Unused miner budget accrues to the Optia Treasury and funds future miner pay and stake rewards.
 

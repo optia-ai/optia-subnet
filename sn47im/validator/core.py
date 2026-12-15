@@ -160,6 +160,8 @@ class Validator:
     def __post_init__(self):
         os.makedirs(self.state_dir, exist_ok=True)
         self.state = ScoreState.load(os.path.join(self.state_dir, "scores.json"))
+        if getattr(self.state, "legacy_capped", 0):
+            log.info("humanizer: capped %d pre-1.1.6 scores at the floor", self.state.legacy_capped)
         self.pool = PoolHistory(os.path.join(self.state_dir, "pool.json"))
         self._last_block = 0
         self._last_weights_try = 0
