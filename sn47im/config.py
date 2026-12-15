@@ -30,6 +30,7 @@ class Config:
     REVEAL_TIMEOUT_S: float = 20.0
     JOBS_PER_ROUND: int = 8
     ROUND_INTERVAL_S: float = 60.0
+    ROUNDS_IN_FLIGHT: int = 3          # 1.1.12: rounds overlap; a slow miner holds up only its own round (1 = off)
     CANARY_RATE: float = 0.05
     # spot checks (cost cut, Dec 13 2026): a per-miner daily floor instead of a share of jobs. Every other task is
     # checked by cross-miner agreement, canaries and freshness on 100% of jobs.

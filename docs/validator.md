@@ -92,7 +92,9 @@ Every number in `sn47im/config.py` can be overridden with an `SN47_` env var. Th
 | `SN47_TASK_SHARES` | `answer:0.28,serp:0.175,keywords:0.07,backlinks:0.07,signals:0.07,local:0.035,humanizer:0.30` | split of the miner budget between pools |
 | `SN47_TASKS_ENABLED` | all seven | turn a pool off (its jobs stop and its share goes to the other pools) |
 | `SN47_JOBS_PER_ROUND` | 8 | jobs per round |
-| `SN47_ROUND_INTERVAL_S` | 60 | seconds between rounds |
+| `SN47_ROUND_INTERVAL_S` | 60 | seconds between round starts |
+| `SN47_ROUNDS_IN_FLIGHT` | 3 | rounds that may run at once, so a slow miner holds up only its own round (1 = one after another, the pre-1.1.12 loop) |
+| `SN47_BUDGET_MAX` | 1.0 | ceiling on B, the share of the miner slot outside miners get (the Optia validator runs 0.40) |
 | `SN47_SPOT_PER_MINER_DAY` | `serp:5,answer:1` | random spot checks each miner gets per UTC day. Other tasks are checked by agreement, canaries and freshness |
 | `SN47_STRIKE_ZERO_S` | 86400 | a failed spot check zeroes that miner's weight for this long |
 | `SN47_COST_CAP_USD_DAY` | 10 | hard cap on paid calls per UTC day (spot checks, detectors, judge, daily bench). Past it they are skipped and logged |

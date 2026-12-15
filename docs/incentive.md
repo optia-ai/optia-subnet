@@ -39,7 +39,7 @@ Miners are paid for the work they do, not a fixed slice of emission.
 
 - Each passed job earns 1.5× its unit cost × its score: answer $0.020, serp $0.002, keywords $0.001, backlinks $0.003, signals $0.003, local $0.002, humanizer $0.008. Jobs scoring under 0.35 earn none (since 1.1.7).
 - Fair pay over the last 24 h is converted to alpha at the pool's average price over the last hour.
-- **B** = fair pay ÷ the value of the miner slot, kept between 20% and 100%.
+- **B** = fair pay ÷ the value of the miner slot, kept between 20% and 100% (`SN47_BUDGET_MAX`). Since Dec 15 2026 the Optia validator caps B at 40%.
 - B is what outside miners share, split into the pools above by score.
 - **Humanizer improvement bar:** a humanizer rewrite earns the full 1.5× only if it scores at least 90% of the best 7-day quality of the top 3 humanizer miners seen so far. Below the bar it earns 0.25× its cost, and the humanizer pool shrinks by the same proportion. The bar only rises, except that it restarts when a detector changes version or the scoring rules change. After a restart it counts only rewrites scored since then, and it is 0 (full pay) until the next daily update. It is published daily.
 

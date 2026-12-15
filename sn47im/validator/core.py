@@ -160,6 +160,8 @@ class Validator:
     def __post_init__(self):
         os.makedirs(self.state_dir, exist_ok=True)
         self.state = ScoreState.load(os.path.join(self.state_dir, "scores.json"))
+        self._start_lock = asyncio.Lock()   # round starts run one at a time (1.1.12)
+        self._batch_lock = asyncio.Lock()   # one humanizer batch at a time
         if getattr(self.state, "legacy_capped", 0):
             log.info("humanizer: capped %d pre-1.1.6 scores at the floor", self.state.legacy_capped)
         self.pool = PoolHistory(os.path.join(self.state_dir, "pool.json"))
@@ -512,12 +514,38 @@ class Validator:
         return self.cfg.ALLOW_PRIVATE_IPS or is_public_ip(n.ip)   # never send jobs to private or loopback addresses
 
     async def round(self) -> list[dict]:
-        snap = self.chain.snapshot()
+        """One round: read the chain, send JOBS_PER_ROUND jobs, wait for them, maybe set weights.
+        1.1.12: rounds overlap (run_forever starts one every ROUND_INTERVAL_S, up to ROUNDS_IN_FLIGHT at once), so a
+        slow miner or a slow proxy delays only its own round. The start of a round (chain read, bookkeeping, job
+        choice) runs one at a time; the chain read runs in a thread so it never stalls jobs in flight."""
+        out: list[dict] = []
+        snap = None
+        try:
+            async with self._start_lock:
+                snap, runs = await self._round_start()
+            # one bad job (a malformed reply, a scoring bug) must never stop the round or the weights
+            for r in await asyncio.gather(*runs, return_exceptions=True):
+                if isinstance(r, BaseException):
+                    log.error("job failed: %r", r)
+                else:
+                    out.append(r)
+            if self.humanizer is not None and self.humanizer.due():
+                async with self._batch_lock:
+                    if self.humanizer.due():
+                        await self.finish_humanizer()
+        finally:
+            if snap is not None:
+                self.maybe_set_weights(max(snap.block, self._last_block))
+            self.state.save(os.path.join(self.state_dir, "scores.json"))
+        return out
+
+    async def _round_start(self):
+        snap = await asyncio.to_thread(self.chain.snapshot)
         if self._last_block:
-            self.pool.add(snap.tao_in, snap.tao_in_emission, snap.block - self._last_block)
+            self.pool.add(snap.tao_in, snap.tao_in_emission, max(0, snap.block - self._last_block))
         else:
             self.pool.add(snap.tao_in)
-        self._last_block = snap.block
+        self._last_block = max(snap.block, self._last_block)
         self.snap = snap
         self.burn_uid = self._owner_uid(snap)
         self.treasury_uid, self.treasury_status = self._treasury(snap)
@@ -534,33 +562,20 @@ class Validator:
         self.state.sync(snap.neurons)
         me = self.keypair.ss58_address
         miners = [n for n in snap.neurons if self._is_miner(n, me)]
-        out = []
-        try:
-            if miners:
-                await self.refresh_caps(miners)
-                served = {t for n in miners if n.uid in self.caps for t in self.caps[n.uid][1].tasks}
-                if self.humanizer is None or not self.humanizer.can_score(self.cfg.MINERS_PER_JOB):
-                    served.discard("humanizer")
-                jobs = self.jobs.make(self.cfg.JOBS_PER_ROUND, served)
-                runs = []
-                for j in jobs:
-                    able = [n for n in miners if self.serves(n, j)]
-                    if able:
-                        runs.append(self.run_job(j, self.pick(able, self.cfg.MINERS_PER_JOB)))
-                # one bad job (a malformed reply, a scoring bug) must never stop the round or the weights
-                for r in await asyncio.gather(*runs, return_exceptions=True):
-                    if isinstance(r, BaseException):
-                        log.error("job failed: %r", r)
-                    else:
-                        out.append(r)
-            else:
-                log.info("no serving miners at block %s", snap.block)
-            if self.humanizer is not None and self.humanizer.due():
-                await self.finish_humanizer()
-        finally:
-            self.maybe_set_weights(snap.block)
-            self.state.save(os.path.join(self.state_dir, "scores.json"))
-        return out
+        runs = []
+        if miners:
+            await self.refresh_caps(miners)
+            served = {t for n in miners if n.uid in self.caps for t in self.caps[n.uid][1].tasks}
+            if self.humanizer is None or not self.humanizer.can_score(self.cfg.MINERS_PER_JOB):
+                served.discard("humanizer")
+            jobs = self.jobs.make(self.cfg.JOBS_PER_ROUND, served)
+            for j in jobs:
+                able = [n for n in miners if self.serves(n, j)]
+                if able:
+                    runs.append(self.run_job(j, self.pick(able, self.cfg.MINERS_PER_JOB)))
+        else:
+            log.info("no serving miners at block %s", snap.block)
+        return snap, runs
 
     def alpha_price(self) -> float:
         """The pool's average price over the last PRICE_WINDOW_S (1 h), else the config fallback."""
@@ -639,12 +654,28 @@ class Validator:
                  "last_reason": m.last_reason} for u, m in self.state.miners.items()]
         return sorted(rows, key=lambda r: -r["weight"])
 
-    async def run_forever(self) -> None:
-        while True:
+    async def _round_logged(self) -> None:
+        try:
+            res = await self.round()
+            log.info("round done: %d jobs", len(res))
+        except Exception:
+            log.exception("round failed")
+
+    async def run_forever(self, rounds: int | None = None) -> None:
+        """Start a round every ROUND_INTERVAL_S, with at most ROUNDS_IN_FLIGHT running at once (1 = the old
+        one-after-another loop). rounds: stop after starting that many and let them finish (tests)."""
+        inflight: set[asyncio.Task] = set()
+        started = 0
+        while rounds is None or started < rounds:
+            while len(inflight) >= max(1, self.cfg.ROUNDS_IN_FLIGHT):
+                await asyncio.wait(inflight, return_when=asyncio.FIRST_COMPLETED)
             t0 = time.time()
-            try:
-                res = await self.round()
-                log.info("round done: %d jobs", len(res))
-            except Exception:
-                log.exception("round failed")
-            await asyncio.sleep(max(1.0, self.cfg.ROUND_INTERVAL_S - (time.time() - t0)))
+            task = asyncio.create_task(self._round_logged())
+            inflight.add(task)
+            task.add_done_callback(inflight.discard)
+            started += 1
+            if rounds is not None and started >= rounds:
+                break
+            await asyncio.sleep(max(min(1.0, self.cfg.ROUND_INTERVAL_S), self.cfg.ROUND_INTERVAL_S - (time.time() - t0)))
+        if inflight:
+            await asyncio.wait(inflight)

@@ -2,6 +2,15 @@
 
 Versions follow `MAJOR.MINOR.PATCH`. A change to the wire protocol bumps `PROTOCOL_VERSION` in `sn47im/__init__.py`; validators stop sending jobs to miners below it.
 
+## 1.1.12 (Dec 15 2026, validator throughput)
+
+Validators: update and restart. Miners need nothing.
+
+- Rounds overlap: a new round starts every `ROUND_INTERVAL_S` (60 s), with up to `ROUNDS_IN_FLIGHT` (3) running at once. Before, each round waited for its slowest miner (up to the 180 s job deadline) and the next round waited for it, so a few slow miners, or a slow detector proxy, cut the number of jobs per hour by more than half.
+- The chain read (`btcli subnets metagraph`, about 15 s) runs in a thread, so it no longer stalls jobs in flight. The humanizer 6-hour batch runs without stopping other rounds.
+- `SN47_ROUNDS_IN_FLIGHT=1` restores the old one-after-another loop.
+- The Optia validator also caps B at 40% (`SN47_BUDGET_MAX=0.40`), about 85% of its Dec 15 level.
+
 ## 1.1.11 (Dec 15 2026, humanizer pay)
 
 Validators: update and restart. Miners need nothing. Fixes from a private miner report (thank you to the reporter).
