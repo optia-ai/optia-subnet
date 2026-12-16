@@ -17,6 +17,9 @@ SPOT_FAIL = "failed spot check"   # JobScore.reason of a failed spot check: a st
 # scored with the open detector counting. They are capped at the humanizer floor on load (idempotent).
 HUMANIZER_LEGACY_BEFORE = 1_797_279_981.0
 HUMANIZER_LEGACY_CAP = 0.02   # = humanizer.FLOOR
+# 1.1.13: serp spot-check strikes from the two jobs where every miner failed (the validator's fetch was the outlier).
+WRONG_STRIKES = {230: 1_797_335_214.0, 231: 1_797_335_214.0, 232: 1_797_335_214.0,
+                 215: 1_797_382_432.4, 173: 1_797_382_432.4, 203: 1_797_382_432.4}
 
 
 @dataclass
@@ -348,6 +351,18 @@ class ScoreState:
                  last_weights_block=d.get("last_weights_block", 0), ledger=d.get("ledger", {}))
         st.legacy_capped = st.cap_legacy_humanizer()   # not persisted: for the startup log
         return st
+
+    def lift_strikes(self, struck_at: dict[int, float], cfg: Config = CFG, slack: float = 300.0) -> list[int]:
+        """Undo wrong spot-check strikes: for each uid whose strike was set within `slack` s of the given time, clear
+        the strike and give back the reliability step the failed check took. Runs once (the strike time is cleared)."""
+        out = []
+        for uid, t in struck_at.items():
+            m = self.miners.get(uid)
+            if m and m.strike_at and abs(m.strike_at - t) <= slack:
+                m.strike_at = 0.0
+                m.reliability = min(1.0, m.reliability / (1 - cfg.RELIABILITY_ALPHA))
+                out.append(uid)
+        return out
 
     def cap_legacy_humanizer(self, before: float = HUMANIZER_LEGACY_BEFORE,
                              cap: float = HUMANIZER_LEGACY_CAP) -> int:

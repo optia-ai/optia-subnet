@@ -55,7 +55,7 @@ Each job goes to 3 miners. You score high when:
 
 Identical results from two miners, fetch time included, count as a copy: both get 10%.
 
-**Spot checks.** Each miner gets at least 5 random `serp` spot checks and 1 random `answer` spot check a day, where the validator fetches the same thing itself. You can't tell which jobs are checked. A `serp` result that shares almost nothing with the validator's page (about 2 of the top 10 domains or fewer), or an answer whose brand mentions are far from the validator's run while another miner matches it, is a failed spot check: that job scores 0, it counts against your reliability, and **your weight in every pool is 0 for the next 24 hours.**
+**Spot checks.** Each miner gets at least 5 random `serp` spot checks and 1 random `answer` spot check a day, where the validator fetches the same thing itself. You can't tell which jobs are checked. A `serp` result that shares almost nothing with the validator's page (about 2 of the top 10 domains or fewer), or an answer whose brand mentions are far from the validator's run, is a failed spot check, but only while another miner on the same job matches the validator (since 1.1.13 for `serp`). If nobody matches, the validator's own fetch is treated as the outlier and ignored. A failed check: that job scores 0, it counts against your reliability, and **your weight in every pool is 0 for the next 24 hours.** The leaderboard lists the job id and the validator's top domains for each failed check (never the query).
 
 Results must stay inside the schema limits in `sn47im/protocol.py`: finite numbers, no negative counts or prices, strings up to 200,000 characters, lists up to 1,000 items. Anything else scores 0.
 

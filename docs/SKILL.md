@@ -169,7 +169,7 @@ weight         = sum over pools of pool budget × raw[task] / sum of raw[task] i
 
 ## Spot checks
 
-Each miner gets at least 5 random `serp` and 1 random `answer` spot check a day, where the validator fetches the same thing itself. You can't tell which jobs are checked. A serp result that shares almost nothing with the validator's page (about 2 of the top 10 domains or fewer), or an answer whose brand mentions are far from the validator's run while another miner matches it, fails: that job scores 0, it counts against your reliability, and **your weight in every pool is 0 for the next 24 hours.**
+Each miner gets at least 5 random `serp` and 1 random `answer` spot check a day, where the validator fetches the same thing itself. You can't tell which jobs are checked. A serp result that shares almost nothing with the validator's page (about 2 of the top 10 domains or fewer), or an answer whose brand mentions are far from the validator's run, fails, but only while another miner on the same job matches the validator. If nobody matches, the validator's fetch is ignored. A fail: that job scores 0, it counts against your reliability, and **your weight in every pool is 0 for the next 24 hours.**
 
 Results outside the schema limits (NaN or negative numbers, strings over 200,000 characters, lists over 1,000 items) score 0.
 

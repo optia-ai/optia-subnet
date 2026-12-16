@@ -2,7 +2,8 @@
 
 Run on the validator every few minutes (systemd timer). Read-only on the validator's state. Contains only what is
 public on chain or useful to miners: UID, hotkey, chain weight, estimated pay, per-task quality and jobs, and the
-reasons jobs failed in the last 24 h. Never prompts, answers, client names or keys.
+reasons jobs failed in the last 24 h, and for a failed spot check the job id and the validator's top domains.
+Never prompts, answers, client names or keys.
 
     python scripts/publish_leaderboard.py --state-dir state --out /var/www/sn47-public
 """
@@ -54,7 +55,7 @@ def reason_key(r: str) -> str:
 
 def job_stats(scores_path: str, now: float) -> dict[int, dict]:
     out: dict[int, dict] = defaultdict(lambda: {"jobs": 0, "passed": 0, "reasons": Counter(), "last": 0.0,
-                                                "by_task": defaultdict(lambda: [0, 0])})
+                                                "by_task": defaultdict(lambda: [0, 0]), "spot_fails": []})
     for line in _tail_lines(scores_path):
         try:
             r = json.loads(line)
@@ -73,6 +74,12 @@ def job_stats(scores_path: str, now: float) -> dict[int, dict]:
             s["by_task"][task][1] += 1
         else:
             s["reasons"][f"{task}: {reason_key(str(r.get('reason') or 'failed'))}"] += 1
+            ref = (r.get("parts") or {}).get("ref_top")
+            if r.get("reason") == "failed spot check" and isinstance(ref, list):
+                # 1.1.13: the job id and the validator's own top domains, so a miner can compare with its logs.
+                # Never the query: some come from client prompts.
+                s["spot_fails"] = (s["spot_fails"] + [{"t": round(t), "job": str(r.get("job") or ""), "task": task,
+                                                       "ref_top": [str(d) for d in ref[:10]]}])[-5:]
     return out
 
 
@@ -116,6 +123,7 @@ def build(state_dir: str, now: float | None = None) -> dict:
             "last_job": round(s["last"]) if s and s["last"] else None,
             "tasks": tasks,
             "fail_reasons": [{"reason": k, "n": n} for k, n in (s["reasons"].most_common(6) if s else [])],
+            "spot_fails": s["spot_fails"] if s else [],
         })
     rows.sort(key=lambda r: (-r["weight"], -r["passed_24h"]))
     for i, r in enumerate(rows, 1):

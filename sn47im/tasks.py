@@ -356,6 +356,11 @@ def score_task(job: Job, results: list[MinerResult], ref: Payload | None = None,
     copied = {u for pair in copies for u in pair}
     # miners far from the validator's own fetch are out of the consensus, so a ring can't outvote an honest miner
     checks = {uid: _spot_check(job, r, ref_r, cfg) for uid, r in valid.items()}
+    # 1.1.13: a spot fail needs another miner on the job (not a copier) to match the validator's fetch, as on answer
+    # jobs. If nobody matches, the validator's own fetch is the outlier (a provider glitch): it is ignored for this job.
+    if checks and not any(c is True for u, c in checks.items() if u not in copied):
+        checks = {uid: None for uid in checks}
+        ref_r = None
     failed = {uid for uid, c in checks.items() if c is False}
 
     for uid, r in valid.items():
@@ -379,7 +384,8 @@ def score_task(job: Job, results: list[MinerResult], ref: Payload | None = None,
             # Far from the validator's own fetch: the data is not real. Score 0, keep it out of the product
             # data, and count it against reliability (like a failed canary), so a ring of colluding fakers
             # that agree with each other still loses every pool.
-            out[uid] = JobScore(uid, 0.0, False, "failed spot check", parts=dict(parts, spot_checked=True), canary=False)
+            out[uid] = JobScore(uid, 0.0, False, "failed spot check", canary=False,
+                                parts=dict(parts, spot_checked=True, ref_top=sorted(_top_domains(ref_r))))
             continue
         out[uid] = JobScore(uid, clip01(total * penalty), True, "copy" if uid in copied else "",
                             parts=dict(parts, speed=round(speed, 3), copy=uid in copied, spot_checked=ref is not None), canary=check)

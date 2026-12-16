@@ -2,6 +2,14 @@
 
 Versions follow `MAJOR.MINOR.PATCH`. A change to the wire protocol bumps `PROTOCOL_VERSION` in `sn47im/__init__.py`; validators stop sending jobs to miners below it.
 
+## 1.1.13 (Dec 16 2026, serp spot checks)
+
+Validators: update and restart. Miners need nothing. Fixes from a private miner report (thank you to the reporter).
+
+- A `serp` spot fail now needs another miner on the same job (not a copier) to match the validator's fetch, as on `answer` jobs. If no miner matches, the validator's own fetch is the outlier (a search provider glitch) and is ignored for that job: no strike, no reliability hit, and it does not count in scoring.
+- The two serp spot checks that every miner failed (Dec 15 11:46 UTC and Dec 16 00:53 UTC, six independent miners) were the validator's fetch. Their 24 h strikes are lifted and the reliability step they took is given back when the validator starts.
+- A failed spot check records the validator's top domains. The leaderboard feed lists, per miner, the job id and those domains for its failed checks in the last 24 h, never the query.
+
 ## 1.1.12 (Dec 15 2026, validator throughput)
 
 Validators: update and restart. Miners need nothing.

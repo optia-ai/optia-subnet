@@ -42,7 +42,7 @@ from ..runner import Worker
 from ..scoring import MinerResult, Reference, score_job
 from ..tasks import evidence_must_contain, evidence_urls, score_task
 from ..signing import sign_headers
-from ..state import Allocation, ScoreState, to_u16
+from ..state import WRONG_STRIKES, Allocation, ScoreState, to_u16
 
 log = logging.getLogger("sn47.validator")
 
@@ -162,6 +162,9 @@ class Validator:
         self.state = ScoreState.load(os.path.join(self.state_dir, "scores.json"))
         self._start_lock = asyncio.Lock()   # round starts run one at a time (1.1.12)
         self._batch_lock = asyncio.Lock()   # one humanizer batch at a time
+        lifted = self.state.lift_strikes(WRONG_STRIKES, self.cfg)
+        if lifted:
+            log.info("lifted wrong serp spot-check strikes: %s", lifted)
         if getattr(self.state, "legacy_capped", 0):
             log.info("humanizer: capped %d pre-1.1.6 scores at the floor", self.state.legacy_capped)
         self.pool = PoolHistory(os.path.join(self.state_dir, "pool.json"))
