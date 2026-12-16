@@ -217,13 +217,17 @@ class Validator:
         return True
 
     # ---------------- miner selection ----------------
-    def pick(self, miners: list[Neuron], k: int) -> list[Neuron]:
+    def pick(self, miners: list[Neuron], k: int, task: str = "answer") -> list[Neuron]:
+        """EXPLORE_SLOTS at random, the rest weighted by 0.1 + the miner's quality on this job's task.
+        1.1.14: the task's own quality, not the answer score for every task (a miner report, Dec 16 2026)."""
         if len(miners) <= k:
             return list(miners)
         explore = min(self.cfg.EXPLORE_SLOTS, k)
         chosen = self.rng.sample(miners, explore)
         rest = [m for m in miners if m not in chosen]
-        weights = [0.1 + self.state.miners[m.uid].quality if m.uid in self.state.miners else 0.1 for m in rest]
+        now = time.time()
+        weights = [0.1 + self.state.miners[m.uid].q(task, now, self.cfg.HUMANIZER_EMA_DAYS)
+                   if m.uid in self.state.miners else 0.1 for m in rest]
         while len(chosen) < k and rest:
             i = self.rng.choices(range(len(rest)), weights=weights)[0]
             chosen.append(rest.pop(i))
@@ -575,7 +579,7 @@ class Validator:
             for j in jobs:
                 able = [n for n in miners if self.serves(n, j)]
                 if able:
-                    runs.append(self.run_job(j, self.pick(able, self.cfg.MINERS_PER_JOB)))
+                    runs.append(self.run_job(j, self.pick(able, self.cfg.MINERS_PER_JOB, j.task)))
         else:
             log.info("no serving miners at block %s", snap.block)
         return snap, runs

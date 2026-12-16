@@ -2,6 +2,13 @@
 
 Versions follow `MAJOR.MINOR.PATCH`. A change to the wire protocol bumps `PROTOCOL_VERSION` in `sn47im/__init__.py`; validators stop sending jobs to miners below it.
 
+## 1.1.14 (Dec 16 2026, job selection and Pangram bench)
+
+Validators: update and restart. Miners need nothing. Job selection fix from a miner report (thank you to the reporter).
+
+- Job selection: the non-explore slots of a job are weighted by 0.1 + the miner's quality on that job's task. Before, the answer score was used for every task, so miners without the answer task got far fewer serp, keywords, backlinks, local, signals and humanizer jobs, and an answer score that had stopped updating still lifted a miner on every task. Specialising now works as the docs say.
+- `sn47 bench humanizer --pangram` ranks humanizer miners by their mean Pangram reading over 7 days (the validator's daily paid checks, no extra cost), then by 7-day quality, and benches the top 3 on their own, 7 texts each: 21 Pangram checks, about $3.70 a run, about the same as before. `best_miner` is the top-ranked miner; `miner_2` and `miner_3` are published beside it.
+
 ## 1.1.13 (Dec 16 2026, serp spot checks)
 
 Validators: update and restart. Miners need nothing. Fixes from a private miner report (thank you to the reporter).

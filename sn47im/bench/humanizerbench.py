@@ -894,10 +894,40 @@ MODES = {
     "weekly": {"n": 20, "detectors": DETECTORS + ("binoculars",), "baselines": ("raw_draft",)},
     # 1.1.7: Pangram only (no GPTZero key yet). 20 texts x ~350 words x $0.05/100 words = about $3.50 a run
     # ($7 with the raw_draft baseline). Billed to the proxy's weekly bench cap, not the validator's daily one.
-    "pangram": {"n": 20, "detectors": ("pangram",), "baselines": ()},
+    # 1.1.14: the top 3 miners, 7 texts each: 21 Pangram checks, about the same cost as 20 for one miner
+    "pangram": {"n": 7, "detectors": ("pangram",), "baselines": ()},
 }
 BENCH_WEEKLY_CAP_USD = 30.0
-BENCH_PANGRAM_CAP_USD = 8.0      # a day; one run is about $3.50, $7 with the baseline
+BENCH_PANGRAM_CAP_USD = 8.0      # a day; one run (3 miners x 7 texts) is about $3.70, more with the baseline
+
+
+def pangram_readings(path: str, now: float, days: float = 7.0) -> dict[int, float]:
+    """Mean Pangram p_human per miner over the last `days`, from the validator's humanizer.jsonl (its daily paid
+    checks). Ranks humanizer miners for the Pangram-only bench: free, and closer to the benchmark than the 7-day
+    quality, which sits at the floor for everyone until somebody passes Pangram."""
+    acc: dict[int, list[float]] = {}
+    if not os.path.exists(path):
+        return {}
+    with open(path, errors="ignore") as f:
+        for line in f:
+            if '"pangram"' not in line:
+                continue
+            try:
+                d = json.loads(line)
+                p = (d.get("detectors") or {}).get("pangram")
+                if p is None or now - float(d["t"]) > days * 86400:
+                    continue
+                acc.setdefault(int(d["uid"]), []).append(float(p))
+            except (ValueError, KeyError, TypeError):
+                continue
+    return {u: sum(v) / len(v) for u, v in acc.items()}
+
+
+def rank_for_pangram(quality: dict[int, float], readings: dict[int, float], k: int = 3) -> list[int]:
+    """Top k humanizer miners: best mean Pangram reading first (miners never checked come after those checked),
+    then 7-day humanizer quality."""
+    return [u for _, _, u in sorted(((readings.get(u, -1.0), q, u) for u, q in quality.items() if q > 0),
+                                    reverse=True)][:k]
 
 
 def main(argv: list[str] | None = None, *, systems: dict[str, System] | None = None,

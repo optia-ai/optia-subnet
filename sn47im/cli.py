@@ -248,6 +248,10 @@ def bench(a) -> int:
     now = time.time()
     ranked = sorted(((m.q("humanizer", now), u) for u, m in st.miners.items() if m.hs), reverse=True)
     top = [u for q, u in ranked if q > 0][:3]
+    if a.pangram:   # 1.1.14: rank by the daily Pangram checks, then quality
+        from .bench.humanizerbench import pangram_readings, rank_for_pangram
+        top = rank_for_pangram({u: q for q, u in ranked},
+                               pangram_readings(os.path.join(a.state_dir, "humanizer.jsonl"), now))
     if not top:
         print("no scored humanizer miners yet; nothing to benchmark")
         return 1
@@ -278,10 +282,23 @@ def bench(a) -> int:
     # the raw-draft baseline barely moves: run it in the weekly run every BENCH_BASELINE_EVERY_WEEKS weeks
     baseline = a.weekly and time.gmtime().tm_yday // 7 % max(1, CFG.BENCH_BASELINE_EVERY_WEEKS) == 0
     systems = {"best_miner": best, "ensemble": ensemble, **({"raw_draft": raw_draft} if baseline else {})}
-    if a.pangram:   # one paid detector: the best miner only (the ensemble's pick used the open detector, off since 1.1.6)
-        systems = {"best_miner": best, **({"raw_draft": raw_draft} if "--baseline" in a.args else {})}
+    meta = {"best_miner": {"uid": top[0]}, "ensemble": {"uids": top}}
+    if a.pangram:
+        # 1.1.14: one paid detector, the top 3 miners each on their own (7 texts each, about $3.70 a run).
+        # best_miner is the top-ranked one; miner_2 and miner_3 are published beside it.
+        def one(uid: int):
+            async def run(text: str) -> list[str]:
+                return (await v.humanize_via([uid], text))[:1]
+            return run
+        systems = {"best_miner": best}
+        meta = {"best_miner": {"uid": top[0]}}
+        for i, uid in enumerate(top[1:], 2):
+            systems[f"miner_{i}"] = one(uid)
+            meta[f"miner_{i}"] = {"uid": uid}
+        if "--baseline" in a.args:
+            systems["raw_draft"] = raw_draft
     return bench_main(["--out-dir", os.path.join(a.state_dir, "bench"), *mode, *a.args], systems=systems,
-                      system_meta={"best_miner": {"uid": top[0]}, "ensemble": {"uids": top}}, keypair=kp)
+                      system_meta=meta, keypair=kp)
 
 
 def sim(a) -> int:

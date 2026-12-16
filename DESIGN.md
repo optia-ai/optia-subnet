@@ -123,7 +123,7 @@ Task frequency follows the pool shares. Data tasks are only issued while at leas
 | Bing | 10% |
 | Yahoo | 5% |
 
-Each job goes to `k = 3` miners that serve it. They are picked at random, weighted by past quality, with one exploration slot for new miners.
+Each job goes to `k = 3` miners that serve it. They are picked at random, weighted by past quality on that job's task (since 1.1.14; before, the answer score was used for every task), with one exploration slot for new miners.
 
 ## 4. Scoring one job
 
