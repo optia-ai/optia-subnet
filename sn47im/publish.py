@@ -105,6 +105,9 @@ def build_row(state_dir: str, state, alloc, bud: dict, snap=None, cfg: Config = 
         "paid": alloc.burn < 1.0, "burn": alloc.burn,
         "B": round(alloc.B, 4), "treasury_share": round(alloc.treasury_share, 4), "owner_share": round(alloc.owner_share, 4),
         "treasury_uid": alloc.treasury_uid,
+        # 1.1.17: what outside miners actually get (B minus any held-back humanizer pool, plus rollover paid out)
+        "miners_share": round(max(0.0, 1.0 - alloc.treasury_share - alloc.owner_share), 4),
+        "humanizer_carry": round(state.hum_carry, 5),
         "fair_pay_usd": bud.get("fair_pay_usd_24h"), "slot_alpha_day": bud.get("slot_alpha_day"),
         "slot_usd_day": bud.get("slot_usd_day"), "alpha_price_tao": bud.get("alpha_price"), "tao_usd": bud.get("tao_usd"),
         # passed work in the last 24 h; answer counts engine answers (3 per job), the rest count jobs

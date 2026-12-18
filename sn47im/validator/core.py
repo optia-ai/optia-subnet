@@ -676,12 +676,15 @@ class Validator:
                "treasury_share": round(alloc.treasury_share, 4), "owner_share": round(alloc.owner_share, 4),
                "pools": {t: round(v, 4) for t, v in alloc.pools.items()}, "note": alloc.note,
                "fair_pay_usd_24h": bud["fair_pay_usd_24h"], "slot_alpha_day": bud["slot_alpha_day"],
-               "alpha_price": bud["alpha_price"], "tao_usd": bud["tao_usd"]}
+               "alpha_price": bud["alpha_price"], "tao_usd": bud["tao_usd"],
+               "humanizer_pool": round(alloc.hum_pool, 4), "humanizer_carry_in_day": round(alloc.hum_carry_in, 4),
+               "humanizer_carry_out": round(alloc.hum_carry_out, 4), "humanizer_carry": round(self.state.hum_carry, 5)}
         with open(os.path.join(self.state_dir, "weights.jsonl"), "a") as f:
             f.write(json.dumps(rec) + "\n")
         log.info("weights at block %s burn=%.2f B=%.2f treasury=%.2f (%s) ok=%s", block, b, alloc.B, alloc.treasury_share, why, ok)
         if ok:
             self.state.last_weights_block = block
+            self.state.settle_carry(alloc, self.cfg)
         try:   # the dashboard feed; never let it stop the weights loop
             publish.write(self.state_dir, publish.build_row(self.state_dir, self.state, alloc, bud, self.snap, self.cfg))
         except Exception as e:

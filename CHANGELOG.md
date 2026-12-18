@@ -2,6 +2,15 @@
 
 Versions follow `MAJOR.MINOR.PATCH`. A change to the wire protocol bumps `PROTOCOL_VERSION` in `sn47im/__init__.py`; validators stop sending jobs to miners below it.
 
+## 1.1.17 (Dec 18 2026, pass-only humanizer pay)
+
+Validators: update, set `SN47_HUMANIZER_PAID_TOP_DAY=pangram:10`, restart. Miners: the humanizer pool now pays only rewrites that beat Pangram.
+
+- **Daily Pangram lottery.** Each day 10 judge-passed rewrites are drawn, at most one per miner, and Pangram reads the whole rewrite (no more 150-word passages). A miner that passed Pangram in the last 7 days gets a check every day on top of the 10. About $1.75 a day plus follow-ups.
+- **Pass-only pay.** A miner's humanizer weight is its 7-day mean Pangram p_human squared, and only when that mean is at least 0.5. Before, every miner past the gates shared the pool at the 0.02 floor though no rewrite passed Pangram.
+- **Rollover.** With no passing miner the humanizer pool is held back instead of spread over the other pools: half goes to the Optia Treasury, half is owed as a rollover (held by the treasury, capped at 7 days of the pool) and paid out to the first passers on top of the pool, at up to one extra pool a day.
+- The public feed adds `miners_share` (what outside miners actually get) and `humanizer_carry`.
+
 ## 1.1.16 (Dec 18 2026, answer engines)
 
 Validators: update and restart. Miners: serving more answer engines now pays (see below).

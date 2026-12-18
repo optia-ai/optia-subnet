@@ -105,8 +105,15 @@ class Config:
     # the day's best rewrites by open-detector score. Score = (detectors passed / (1 + paid detectors))^2 x readability/10.
     HUMANIZER_OPEN_DETECTOR: str = "raid"          # CPU, free, every candidate
     HUMANIZER_OPEN_SCORED: bool = False            # 1.1.6: the open detector is logged only (no rank, not in k)
-    HUMANIZER_PAID_TOP_DAY: str = "gptzero:25,pangram:5"   # paid detector: how many top rewrites a day it checks
-    HUMANIZER_PAID_WINDOW_WORDS: int = 150         # 1.1.9: paid detectors see a random passage this long (0 = whole)
+    HUMANIZER_PAID_TOP_DAY: str = "gptzero:25,pangram:10"   # paid detector -> daily lottery size (1.1.17: one per miner a day)
+    HUMANIZER_PAID_WINDOW_WORDS: int = 0           # paid detectors see the whole rewrite (1.1.17; 1.1.9-1.1.16: 150 words)
+    # 1.1.17: the humanizer pool pays only miners whose 7-day mean reading on this detector is >= 0.5 (a pass)
+    HUMANIZER_PAY_DETECTOR: str = "pangram"
+    HUMANIZER_PASS_ONLY: bool = True
+    HUMANIZER_PASS_MEAN: float = 0.5          # the 7-day mean p_human that counts as passing
+    HUMANIZER_CARRY_SHARE: float = 0.5        # with no passing miner: this part of the pool rolls over, the rest to the treasury
+    HUMANIZER_CARRY_MAX_DAYS: float = 7.0     # rollover kept at most this many days of the pool
+    HUMANIZER_CARRY_PAYOUT: float = 1.0       # rollover paid out at up to this many extra pools a day
     HUMANIZER_JUDGE_TOP_DAY: int = 100
     HUMANIZER_BATCH_S: float = 21600.0             # pending rewrites are ranked and finished every 6 h
     HUMANIZER_WORDS: int = 350                     # typical rewrite length, for cost estimates only

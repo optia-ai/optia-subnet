@@ -15,8 +15,10 @@ Every HUMANIZER_BATCH_S (6 h) the pending rewrites are drawn at random (or ranke
 scored), and only that share of the day gets paid calls:
   7. judge       HUMANIZER_JUDGE_TOP_DAY (100) a day: Claude Haiku quality judge, readability >= 7, no worse than the
                  input minus 1, 0 factual changes (checkable facts only; dropped stock phrases are not facts)
-  8. paid        HUMANIZER_PAID_TOP_DAY: GPTZero on 25, Pangram on 5 of the judged rewrites, drawn at random, one
-                 per miner before any miner gets a second (1.1.15; 1.1.6 to 1.1.14 took the best readability first)
+  8. paid        HUMANIZER_PAID_TOP_DAY: a daily lottery of the judged rewrites, at most one per miner a day, whole
+                 text (1.1.17); plus a daily follow-up check for every miner that passed the pay detector
+                 (HUMANIZER_PAY_DETECTOR, Pangram) in the last 7 days. 1.1.15 drew at random per batch; 1.1.6 to
+                 1.1.14 took the best readability first
   A detector is passed when its human probability is >= 0.5.
 
   score = (k / n)^2 x readability/10, k = detectors passed, n = the paid detectors (2 by default; + 1 when the open
@@ -441,6 +443,8 @@ class HumanizerScorer:
     _qday: str = ""
     _judged: int = 0
     _paid: dict[str, int] = field(default_factory=dict)
+    _checked: dict[str, list[int]] = field(default_factory=dict)   # 1.1.17: detector -> uids checked today
+    _passed_at: dict[str, float] = field(default_factory=dict)     # 1.1.17: uid -> last pass on the pay detector
     _last_batch: float = 0.0
     versions: dict[str, str] = field(default_factory=dict)   # detector versions seen (for the improvement bar)
 
@@ -466,6 +470,8 @@ class HumanizerScorer:
                 self._last_batch = float(d.get("last_batch", 0.0))
                 self._qday, self._judged, self._paid = d.get("qday", ""), int(d.get("judged", 0)), dict(d.get("paid", {}))
                 self._day, self._used = d.get("day", ""), int(d.get("used", 0))   # a restart keeps the day's count
+                self._checked = {k: list(v) for k, v in d.get("checked", {}).items()}
+                self._passed_at = {str(k): float(v) for k, v in d.get("passed_at", {}).items()}
             except Exception as e:
                 log.warning("could not read %s: %r", pending_path, e)
 
@@ -475,7 +481,8 @@ class HumanizerScorer:
         tmp = self.pending_path + ".tmp"
         with open(tmp, "w") as f:
             json.dump({"pending": self.pending, "last_batch": self._last_batch, "qday": self._qday,
-                       "judged": self._judged, "paid": self._paid, "day": self._day, "used": self._used}, f)
+                       "judged": self._judged, "paid": self._paid, "day": self._day, "used": self._used,
+                       "checked": self._checked, "passed_at": self._passed_at}, f)
         os.replace(tmp, self.pending_path)
 
     def budget_left(self, now: float | None = None) -> int:
@@ -597,6 +604,31 @@ class HumanizerScorer:
     def _allow(self, kind: str, est: float) -> bool:
         return self.costs is None or self.costs.allow(kind, est)
 
+    def _lottery(self, name: str, passed: list, q: int, now: float) -> list[tuple[int, bool]]:
+        """1.1.17 daily paid-detector draw, over the judge-passed rewrites (already in paid_draw order):
+        - follow-ups first: a miner that passed the pay detector in the last 7 days gets one check a day, on top of
+          the quota, so a real pass is confirmed and keeps being paid while it holds;
+        - then the lottery: up to q more rewrites, one per miner not yet checked today, at random.
+        Returns (index into passed, is follow-up)."""
+        seen = set(self._checked.get(name, []))
+        picks: list[tuple[int, bool]] = []
+        if name == self.cfg.HUMANIZER_PAY_DETECTOR:
+            for i, (c, _) in enumerate(passed):
+                u = int(c["uid"])
+                if u not in seen and now - self._passed_at.get(str(u), 0.0) < 7 * 86_400:
+                    picks.append((i, True))
+                    seen.add(u)
+        n = 0
+        for i, (c, _) in enumerate(passed):
+            if n >= q:
+                break
+            u = int(c["uid"])
+            if u not in seen:
+                picks.append((i, False))
+                seen.add(u)
+                n += 1
+        return picks
+
     async def finalize(self, now: float | None = None, force: bool = False) -> list[tuple[dict, JobScore, Row]]:
         """Stage 2 (every HUMANIZER_BATCH_S): rank pending rewrites by the open detector, judge the top ones,
         run the paid detectors on the best judged ones, and return (pending entry, score, row) for each."""
@@ -605,7 +637,7 @@ class HumanizerScorer:
             return []
         day = utc_day(now)
         if day != self._qday:
-            self._qday, self._judged, self._paid = day, 0, {}
+            self._qday, self._judged, self._paid, self._checked = day, 0, {}, {}
         batch, self.pending = self.pending, []
         self._last_batch = now
         self.rng.shuffle(batch)                                   # random draw (and random tie-breaks)
@@ -647,7 +679,10 @@ class HumanizerScorer:
         paid_scores: dict[int, dict[str, float]] = {i: {} for i in range(len(passed))}
         for name, total in self.cfg.paid_top().items():
             q = self._quota(total, self._paid.get(name, 0), now)
-            for i, (c, _) in enumerate(passed[:q]):
+            picks = ([(i, False) for i in range(min(q, len(passed)))] if self.cfg.HUMANIZER_OPEN_SCORED
+                     else self._lottery(name, passed, q, now))
+            for i, follow in picks:
+                c = passed[i][0]
                 sample = detector_window(plain_text(c["text"]), self.cfg.HUMANIZER_PAID_WINDOW_WORDS, self.rng)
                 est = self.cfg.cost_per_100w(name) * len(sample.split()) / 100
                 if not self._allow(f"detector_{name}", est):
@@ -658,10 +693,14 @@ class HumanizerScorer:
                 except Exception as e:
                     log.warning("%s failed for uid %s: %r", name, c["uid"], e)
                     continue
-                self._paid[name] = self._paid.get(name, 0) + 1
+                if not follow:
+                    self._paid[name] = self._paid.get(name, 0) + 1
+                self._checked.setdefault(name, []).append(int(c["uid"]))
                 self._cost(f"detector_{name}", est, d.charged_usd)
                 if name in d.scores:
                     paid_scores[i][name] = d.scores[name]
+                    if name == self.cfg.HUMANIZER_PAY_DETECTOR and d.scores[name] >= PASS_AT:
+                        self._passed_at[str(c["uid"])] = now
         for i, (c, v) in enumerate(passed):
             det = {self.open_detector: c["open"], **paid_scores[i]}
             k = sum(1 for name, p in det.items() if p >= PASS_AT and (name != self.open_detector or self.cfg.HUMANIZER_OPEN_SCORED))

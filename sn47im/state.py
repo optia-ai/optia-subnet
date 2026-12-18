@@ -36,6 +36,12 @@ class MinerStats:
     tjobs: dict[str, list[float]] = field(default_factory=dict)   # data task -> timestamps of valid jobs
     hs: list[list[float]] = field(default_factory=list)          # humanizer: [time, score] of every scored rewrite, 14 days
     strike_at: float = 0.0                                       # last failed spot check: weight 0 for STRIKE_ZERO_S
+    ph: list[list[float]] = field(default_factory=list)          # 1.1.17: [time, p_human] from the pay detector, 14 days
+
+    def pay_reading(self, now: float, days: float = 7.0) -> tuple[float, int]:
+        """Mean pay-detector p_human over the last `days`, and how many readings."""
+        xs = [p for t, p in self.ph if now - t < days * DAY]
+        return (sum(xs) / len(xs), len(xs)) if xs else (0.0, 0)
 
     def q(self, task: str, now: float | None = None, ema_days: float = 7.0) -> float:
         if task == "humanizer":
@@ -71,6 +77,9 @@ class Allocation:
     owner_share: float            # share on UID 0 (burn, invalid treasury fallback, or nobody to pay)
     pools: dict[str, float]       # active task pools -> share of the full weight vector after redistribution
     note: str = ""
+    hum_pool: float = 0.0         # 1.1.17: the humanizer pool's weight share before any rollover
+    hum_carry_in: float = 0.0     # weight share/day added to the rollover (no passing miner)
+    hum_carry_out: float = 0.0    # weight share paid out of the rollover this time (passing miners)
 
 
 @dataclass
@@ -80,6 +89,8 @@ class ScoreState:
     last_weights_block: int = 0
     # fair-pay ledger (rev 5): hour bucket (unix hour start, as str) -> task -> [passed units, fair pay USD]
     ledger: dict[str, dict[str, list[float]]] = field(default_factory=dict)
+    hum_carry: float = 0.0        # 1.1.17: humanizer rollover owed, in weight-share x days (held by the treasury)
+    hum_carry_t: float = 0.0
     engine_since: float = 0.0     # 1.1.16: first per-engine answer score; engine pools start ENGINE_POOLS_WARMUP_S later
 
     # ---------- fair pay ----------
@@ -163,6 +174,10 @@ class ScoreState:
                     m.jobs.append(now)
                 m.jobs = [t for t in m.jobs if now - t < DAY]
             elif task == "humanizer":
+                p = (js.parts.get("detectors") or {}).get(cfg.HUMANIZER_PAY_DETECTOR)
+                if p is not None and p == p:   # 1.1.17: the pay detector's reading, for pass-only pay
+                    m.ph.append([now, float(p)])
+                    m.ph = [x for x in m.ph if now - x[0] < 14 * DAY]
                 m.hs.append([now, js.score])   # every job counts, zeros included (a dead miner decays)
                 m.hs = [x for x in m.hs if now - x[0] < 14 * DAY][-500:]
                 ts = m.tjobs.setdefault(task, [])
@@ -271,6 +286,11 @@ class ScoreState:
                 raw[uid] = 0.0
                 continue
             active = min(1.0, m.recent(task, now) / max(1, need))
+            if task == "humanizer" and cfg.HUMANIZER_PASS_ONLY:
+                # 1.1.17: only miners whose 7-day mean pay-detector reading is a pass, weighted by that reading
+                p, n = m.pay_reading(now)
+                raw[uid] = (p ** power) * m.reliability if n and p >= cfg.HUMANIZER_PASS_MEAN else 0.0
+                continue
             raw[uid] = (q ** power) * m.reliability * active
         return self._share(raw, cfg)   # copy clusters, and the 3-hotkey cap per coldkey and per /24
 
@@ -311,7 +331,11 @@ class ScoreState:
             raw = {u: r for u, r in raw.items() if u not in skip and r == r and r > 0}   # drop NaN, owner, treasury
             if raw and share > 0:
                 active[task] = (share, raw)
+            elif task == "humanizer" and share > 0 and cfg.HUMANIZER_PASS_ONLY and cfg.HUMANIZER_CARRY_SHARE >= 0:
+                active[task] = (share, {})   # 1.1.17: nobody passes: the pool is held back, not spread to the others
         w: dict[int, float] = {owner: 0.0}
+        hum_pool = carry_in = carry_out = 0.0
+        hum_raw: dict[int, float] = {}
         miner_mass = 1.0 - burn
         pools: dict[str, float] = {}
         withheld = 0.0
@@ -319,10 +343,17 @@ class ScoreState:
             act_total = sum(sh for sh, _ in active.values())
             for task, (share, raw) in active.items():
                 mass = miner_mass * B * share / act_total
+                if task == "humanizer" and not raw:   # 1.1.17: to the treasury; HUMANIZER_CARRY_SHARE of it is owed back
+                    hum_pool, carry_in = mass, mass * cfg.HUMANIZER_CARRY_SHARE
+                    withheld += mass
+                    pools[task] = 0.0
+                    continue
                 if task == "humanizer":   # improvement ratchet: the part below the bar goes with the surplus
+                    hum_pool = mass
                     keep = mass * self.humanizer_pay_factor(cfg, now)
                     withheld += mass - keep
                     mass = keep
+                    hum_raw = raw
                 pools[task] = mass
                 subs = self.engine_pools(cfg, now) if task == "answer" else {}
                 if subs:   # 1.1.16: the answer pool is split by engine, each engine by its own quality
@@ -337,6 +368,13 @@ class ScoreState:
                 for uid, r in raw.items():
                     w[uid] = w.get(uid, 0.0) + mass * r / total
             rest = miner_mass * (1.0 - B) + withheld
+            if hum_raw and self.hum_carry > 0 and cfg.HUMANIZER_PASS_ONLY:   # 1.1.17: pay the rollover back out
+                carry_out = max(0.0, min(hum_pool * cfg.HUMANIZER_CARRY_PAYOUT, rest))
+                total = sum(hum_raw.values())
+                for uid, r in hum_raw.items():
+                    w[uid] = w.get(uid, 0.0) + carry_out * r / total
+                pools["humanizer"] = pools.get("humanizer", 0.0) + carry_out
+                rest -= carry_out
         else:
             rest = miner_mass
         note = ""
@@ -348,7 +386,18 @@ class ScoreState:
                 note = "nobody to pay" if not active else "treasury not valid: 1 - B to the owner UID"
         w[owner] += burn
         tre = w.get(treasury_uid, 0.0) if treasury_uid is not None else 0.0
-        return Allocation(w, burn, B, treasury_uid, tre, w[owner], pools, note)
+        return Allocation(w, burn, B, treasury_uid, tre, w[owner], pools, note, hum_pool, carry_in, carry_out)
+
+    def settle_carry(self, alloc: Allocation, cfg: Config = CFG, now: float | None = None) -> None:
+        """1.1.17: after weights are set, move the humanizer rollover by the time since the last set (at most 2 h):
+        + carry_in while nobody passes, - carry_out while it is paid out. Kept within [0, HUMANIZER_CARRY_MAX_DAYS
+        days of the pool]. Units: weight share x days, so 0.06 for 1 day = 6% of emissions for a day."""
+        now = now or time.time()
+        dt = min(7200.0, max(0.0, now - self.hum_carry_t)) / DAY if self.hum_carry_t else 0.0
+        self.hum_carry_t = now
+        self.hum_carry += (alloc.hum_carry_in - alloc.hum_carry_out) * dt
+        cap = cfg.HUMANIZER_CARRY_MAX_DAYS * alloc.hum_pool if alloc.hum_pool > 0 else self.hum_carry
+        self.hum_carry = max(0.0, min(self.hum_carry, cap))
 
     def weights(self, burn: float, cfg: Config = CFG, now: float | None = None, burn_uid: int | None = None,
                 treasury_uid: int | None = None, budget: float | None = None) -> dict[int, float]:
@@ -372,7 +421,8 @@ class ScoreState:
         with open(tmp, "w") as f:
             json.dump({"miners": {str(k): asdict(v) for k, v in self.miners.items()}, "ledger": self.ledger,
                        "copy_pairs": self.copy_pairs, "last_weights_block": self.last_weights_block,
-                       "engine_since": self.engine_since}, f)
+                       "engine_since": self.engine_since,
+                       "hum_carry": self.hum_carry, "hum_carry_t": self.hum_carry_t}, f)
         os.replace(tmp, path)
 
     @classmethod
@@ -383,7 +433,8 @@ class ScoreState:
         st = cls(miners={int(k): MinerStats(**v) for k, v in d.get("miners", {}).items()},
                  copy_pairs=[tuple(x) for x in d.get("copy_pairs", [])],
                  last_weights_block=d.get("last_weights_block", 0), ledger=d.get("ledger", {}),
-                 engine_since=float(d.get("engine_since", 0.0)))
+                 engine_since=float(d.get("engine_since", 0.0)),
+                 hum_carry=float(d.get("hum_carry", 0.0)), hum_carry_t=float(d.get("hum_carry_t", 0.0)))
         st.legacy_capped = st.cap_legacy_humanizer()   # not persisted: for the startup log
         return st
 

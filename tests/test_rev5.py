@@ -44,7 +44,7 @@ def _state(miners: dict[int, list[str]], treasury: int | None = 9) -> ScoreState
 
 # ---------------- config and version ----------------
 def test_version_and_shares():
-    assert __version__ == "1.1.16" and PROTOCOL_VERSION == 2 and MIN_PROTOCOL == 1
+    assert __version__ == "1.1.17" and PROTOCOL_VERSION == 2 and MIN_PROTOCOL == 1
     sh = Config().shares()
     assert abs(sum(sh.values()) - 1) < 1e-9
     assert abs(sh["humanizer"] - 0.30) < 1e-9
@@ -162,7 +162,7 @@ def test_treasury_validation(tmp_path, hk, ck, cold_on_chain, status):
     rec = json.loads(open(tmp_path / "weights.jsonl").read().splitlines()[-1])
     assert rec["treasury_status"] == status and "B" in rec
     pub = json.load(open(tmp_path / "public" / "latest.json"))
-    assert pub["version"] == "1.1.16" and pub["paid"] is True       # 1.1.1 default: paid
+    assert pub["version"] == "1.1.17" and pub["paid"] is True       # 1.1.1 default: paid
 
 
 def test_shadow_mode_still_publishes(tmp_path):

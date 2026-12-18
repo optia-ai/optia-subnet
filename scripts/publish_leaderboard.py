@@ -131,7 +131,7 @@ def build(state_dir: str, now: float | None = None) -> dict:
     lw = lb.get("last_weights") or {}
     return {
         "t": round(now), "version": lb.get("version"), "block": latest.get("block") or lw.get("block"),
-        "B": lw.get("B", latest.get("B")), "treasury_uid": treasury, "treasury_share": lw.get("treasury_share", latest.get("treasury_share")),
+        "B": lw.get("B", latest.get("B")), "miners_share": latest.get("miners_share"), "treasury_uid": treasury, "treasury_share": lw.get("treasury_share", latest.get("treasury_share")),
         "fair_pay_usd_24h": lw.get("fair_pay_usd_24h", latest.get("fair_pay_usd")),
         "slot_alpha_day": slot_alpha, "slot_usd_day": latest.get("slot_usd_day"), "alpha_price_tao": price, "tao_usd": tao_usd,
         "sn47_tao_per_day": latest.get("sn47_tao_per_day"), "burn": lb.get("burn"),
