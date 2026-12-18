@@ -80,6 +80,7 @@ class ScoreState:
     last_weights_block: int = 0
     # fair-pay ledger (rev 5): hour bucket (unix hour start, as str) -> task -> [passed units, fair pay USD]
     ledger: dict[str, dict[str, list[float]]] = field(default_factory=dict)
+    engine_since: float = 0.0     # 1.1.16: first per-engine answer score; engine pools start ENGINE_POOLS_WARMUP_S later
 
     # ---------- fair pay ----------
     def add_pay(self, task: str, units: float, cfg: Config = CFG, now: float | None = None,
@@ -134,7 +135,7 @@ class ScoreState:
                 del self.miners[uid]
 
     def record(self, scores: dict[int, JobScore], copies: set[tuple[int, int]], cfg: Config = CFG, now: float | None = None,
-               task: str = "answer") -> None:
+               task: str = "answer", engine: str | None = None) -> None:
         now = now or time.time()
         for uid, js in scores.items():
             m = self.miners.get(uid)
@@ -149,6 +150,14 @@ class ScoreState:
             if task == "answer":
                 if js.canary is not None:
                     m.reliability = (1 - cfg.RELIABILITY_ALPHA) * m.reliability + cfg.RELIABILITY_ALPHA * (1.0 if js.canary else 0.0)
+                if engine:   # 1.1.16: per-engine answer quality, seeded with the miner's overall answer quality
+                    self.engine_since = self.engine_since or now
+                    k = f"answer:{engine}"
+                    m.tq[k] = (1 - cfg.EMA_ALPHA) * m.tq.get(k, m.quality) + cfg.EMA_ALPHA * js.score
+                    ts = m.tjobs.setdefault(k, [])
+                    if js.valid:
+                        ts.append(now)
+                    m.tjobs[k] = [t for t in ts if now - t < DAY]
                 m.quality = (1 - cfg.EMA_ALPHA) * m.quality + cfg.EMA_ALPHA * js.score
                 if js.valid:
                     m.jobs.append(now)
@@ -250,7 +259,8 @@ class ScoreState:
 
     def raw_scores(self, cfg: Config = CFG, now: float | None = None, task: str = "answer") -> dict[int, float]:
         now = now or time.time()
-        need = {"answer": cfg.MIN_ACTIVE_JOBS, "humanizer": cfg.MIN_ACTIVE_JOBS_HUMANIZER}.get(task, cfg.MIN_ACTIVE_JOBS_DATA)
+        need = ({"answer": cfg.MIN_ACTIVE_JOBS, "humanizer": cfg.MIN_ACTIVE_JOBS_HUMANIZER}.get(task, cfg.MIN_ACTIVE_JOBS_DATA)
+                if not task.startswith("answer:") else cfg.MIN_ACTIVE_JOBS_ENGINE)
         # the humanizer score has its own 0.02 floor, so no quality floor; weight by score^2 so beating peers pays more
         floor, power = (0.0, cfg.QUALITY_POWER_HUMANIZER) if task == "humanizer" else (cfg.QUALITY_FLOOR, cfg.QUALITY_POWER)
         raw = {}
@@ -263,6 +273,20 @@ class ScoreState:
             active = min(1.0, m.recent(task, now) / max(1, need))
             raw[uid] = (q ** power) * m.reliability * active
         return self._share(raw, cfg)   # copy clusters, and the 3-hotkey cap per coldkey and per /24
+
+    def engine_pools(self, cfg: Config = CFG, now: float | None = None) -> dict[str, dict[int, float]]:
+        """engine -> raw scores of the miners scored on it (1.1.16). Engines nobody is scored on drop out, so their
+        share goes pro rata to the others. Empty when ANSWER_ENGINE_POOLS is off or no per-engine history exists."""
+        now = now or time.time()
+        if not cfg.ANSWER_ENGINE_POOLS or not self.engine_since or now - self.engine_since < cfg.ENGINE_POOLS_WARMUP_S:
+            return {}   # until every active miner has a day of per-engine history, the single answer pool
+        out = {}
+        for e in cfg.engine_shares():
+            raw = {u: r for u, r in self.raw_scores(cfg, now, f"answer:{e}").items()
+                   if u != cfg.OWNER_UID and r == r and r > 0}
+            if raw:
+                out[e] = raw
+        return out
 
     def allocate(self, burn: float, cfg: Config = CFG, now: float | None = None, burn_uid: int | None = None,
                  treasury_uid: int | None = None, budget: float | None = None) -> Allocation:
@@ -300,6 +324,15 @@ class ScoreState:
                     withheld += mass - keep
                     mass = keep
                 pools[task] = mass
+                subs = self.engine_pools(cfg, now) if task == "answer" else {}
+                if subs:   # 1.1.16: the answer pool is split by engine, each engine by its own quality
+                    es = sum(cfg.engine_shares().get(e, 1.0) for e in subs)
+                    for e, eraw in subs.items():
+                        emass = mass * cfg.engine_shares().get(e, 1.0) / es
+                        etotal = sum(eraw.values())
+                        for uid, r in eraw.items():
+                            w[uid] = w.get(uid, 0.0) + emass * r / etotal
+                    continue
                 total = sum(raw.values())
                 for uid, r in raw.items():
                     w[uid] = w.get(uid, 0.0) + mass * r / total
@@ -338,7 +371,8 @@ class ScoreState:
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
         with open(tmp, "w") as f:
             json.dump({"miners": {str(k): asdict(v) for k, v in self.miners.items()}, "ledger": self.ledger,
-                       "copy_pairs": self.copy_pairs, "last_weights_block": self.last_weights_block}, f)
+                       "copy_pairs": self.copy_pairs, "last_weights_block": self.last_weights_block,
+                       "engine_since": self.engine_since}, f)
         os.replace(tmp, path)
 
     @classmethod
@@ -348,7 +382,8 @@ class ScoreState:
         d = json.load(open(path))
         st = cls(miners={int(k): MinerStats(**v) for k, v in d.get("miners", {}).items()},
                  copy_pairs=[tuple(x) for x in d.get("copy_pairs", [])],
-                 last_weights_block=d.get("last_weights_block", 0), ledger=d.get("ledger", {}))
+                 last_weights_block=d.get("last_weights_block", 0), ledger=d.get("ledger", {}),
+                 engine_since=float(d.get("engine_since", 0.0)))
         st.legacy_capped = st.cap_legacy_humanizer()   # not persisted: for the startup log
         return st
 

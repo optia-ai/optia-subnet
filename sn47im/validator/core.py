@@ -162,6 +162,7 @@ class Validator:
         self.state = ScoreState.load(os.path.join(self.state_dir, "scores.json"))
         self._start_lock = asyncio.Lock()   # round starts run one at a time (1.1.12)
         self._batch_lock = asyncio.Lock()   # one humanizer batch at a time
+        self._fails: dict[tuple[int, str], list[float]] = {}   # (uid, task key) -> [error streak, cooled until]
         lifted = self.state.lift_strikes(WRONG_STRIKES, self.cfg)
         if lifted:
             log.info("lifted wrong serp spot-check strikes: %s", lifted)
@@ -215,6 +216,36 @@ class Validator:
         if job.task == "serp":
             return job.engine in (info.serp_engines or ["google"])
         return True
+
+    # ---------------- failing miners (1.1.16) ----------------
+    @staticmethod
+    def _fail_key(job: Job) -> str:
+        return f"answer:{job.engine}" if job.task == "answer" else job.task
+
+    @staticmethod
+    def _is_error(reason: str) -> bool:
+        """The miner could not be reached or did not answer (not a scored miss): connection and HTTP errors, a
+        malformed reply, an engine it doesn't serve."""
+        return (reason.startswith(("commit failed", "reveal failed", "engine ")) or
+                bool(re.fullmatch(r"[A-Z]\w*(Error|Exception|Timeout)", reason)))
+
+    def _track_fails(self, job: Job, scores) -> None:
+        """A miner whose last FAIL_STREAK jobs on a task (an answer engine counts as its own task) all errored gets
+        no jobs on it for FAIL_COOLDOWN_S, then one retry: another error cools it again, a valid job clears it.
+        Before 1.1.16 offline miners kept getting jobs, and were the only ones offered engines nobody else served."""
+        now, key = time.time(), self._fail_key(job)
+        for uid, s in scores.items():
+            f = self._fails.setdefault((uid, key), [0.0, 0.0])
+            if s.valid:
+                f[0], f[1] = 0.0, 0.0
+            elif self._is_error(s.reason or ""):
+                f[0] += 1
+                if f[0] >= self.cfg.FAIL_STREAK:
+                    f[0], f[1] = self.cfg.FAIL_STREAK - 1, now + self.cfg.FAIL_COOLDOWN_S
+
+    def cooled(self, uid: int, key: str, now: float | None = None) -> bool:
+        f = self._fails.get((uid, key))
+        return bool(f and f[1] > (now or time.time()))
 
     # ---------------- miner selection ----------------
     def pick(self, miners: list[Neuron], k: int, task: str = "answer") -> list[Neuron]:
@@ -377,6 +408,7 @@ class Validator:
         scores, copies = score_task(job, results, ref, verified, self.cfg)
         self.state.record(scores, copies, self.cfg, task=job.task)
         self._pay(job, scores)
+        self._track_fails(job, scores)
         self._log_data(job, results, scores, verified)
         return {"job": job.job_id, "task": job.task, "kind": job.kind, "engine": job.engine, "sched_key": job.sched_key,
                 "scores": {u: round(s.score, 3) for u, s in scores.items()}, "copies": sorted(copies)}
@@ -454,8 +486,9 @@ class Validator:
             ref = await self._spot(job)
             if ref is not None:
                 scores, copies = score_job(job, results, ref, self.cfg)
-        self.state.record(scores, copies, self.cfg)
+        self.state.record(scores, copies, self.cfg, engine=job.engine if job.kind != "canary" else None)
         self._pay(job, scores)
+        self._track_fails(job, scores)
         self._log(job, results, scores, ref)
         return {"job": job.job_id, "kind": job.kind, "engine": job.engine, "sched_key": job.sched_key,
                 "scores": {u: round(s.score, 3) for u, s in scores.items()}, "copies": sorted(copies)}
@@ -575,9 +608,13 @@ class Validator:
             served = {t for n in miners if n.uid in self.caps for t in self.caps[n.uid][1].tasks}
             if self.humanizer is None or not self.humanizer.can_score(self.cfg.MINERS_PER_JOB):
                 served.discard("humanizer")
+            now = time.time()
+            probes = {e: Job(kind="index", prompt="", engine=e) for e in self.jobs.engine_ids}
+            self.jobs.live_engines = {e for e, pj in probes.items()
+                                      if any(self.serves(n, pj) and not self.cooled(n.uid, f"answer:{e}", now) for n in miners)}
             jobs = self.jobs.make(self.cfg.JOBS_PER_ROUND, served)
             for j in jobs:
-                able = [n for n in miners if self.serves(n, j)]
+                able = [n for n in miners if self.serves(n, j) and not self.cooled(n.uid, self._fail_key(j), now)]
                 if able:
                     runs.append(self.run_job(j, self.pick(able, self.cfg.MINERS_PER_JOB, j.task)))
         else:

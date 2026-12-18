@@ -89,7 +89,7 @@ read -s -p "SERPER_API_KEY: " K && printf 'SERPER_API_KEY=%s\n' "$K" >> .env && 
 - `OPENROUTER_API_KEY`: the `answer` task and the reference `humanizer` rewrite (model `SN47_HUMANIZER_MODEL`).
 - `SERPER_API_KEY`: `serp` (Google) and `local`, plus People Also Ask for `keywords`.
 - `DATAFORSEO_LOGIN` / `DATAFORSEO_PASSWORD`: optional fallback that adds Bing, Yahoo and Google AI Mode. Never required.
-- `SN47_MINER_TASKS=answer,serp,signals` and `SN47_MINER_ENGINES=chatgpt,claude` limit what you serve. Empty = everything you have a source for.
+- `SN47_MINER_TASKS=answer,serp,signals` and `SN47_MINER_ENGINES=chatgpt,claude` limit what you serve. Empty = everything you have a source for. Since 1.1.16 the answer pool is split by engine, equal parts each, so an engine few miners serve pays more per miner than Perplexity, which nearly everyone serves.
 - `SN47_PORT=8091`. The reference miner has no `backlinks` source: that needs your own crawler or link index.
 
 ## Step 5. Check before you register

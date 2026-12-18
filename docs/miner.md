@@ -83,7 +83,7 @@ Cheaper sources are your edge.
 
 ```bash
 SN47_MINER_TASKS=answer,serp,signals      # only these tasks
-SN47_MINER_ENGINES=chatgpt,claude         # only these answer engines
+SN47_MINER_ENGINES=chatgpt,claude         # only these answer engines (1.1.16: each engine is its own part of the answer pool)
 ```
 
 ## 4. What a job looks like

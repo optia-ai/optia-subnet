@@ -149,6 +149,7 @@ class JobFactory:
         self.clients = clients or ClientQueue()
         env_eng = os.environ.get("SN47_ENGINES")
         self.engine_ids = engine_ids or (env_eng.split(",") if env_eng else list(eng.ENGINES))
+        self.live_engines: set[str] | None = None   # 1.1.16: set by the validator each round; None = all
         self.cfg = cfg
         self.rng = rng or random.Random()
         self.sched = Scheduler(sched_path, self.rng)
@@ -159,7 +160,7 @@ class JobFactory:
             return self.humanizer_job(row, kind)
         if task != "answer":
             return self._data_job(task, row, kind)
-        engine = row.get("engine") or self.rng.choice(self.engine_ids)
+        engine = row.get("engine") or self.rng.choice(self.engines())
         return Job(kind=kind, prompt=row["prompt"], engine=engine, location=row.get("location", "US"),
                    city=row.get("city"), language=row.get("language", "en"), samples=self.cfg.SAMPLES_PER_JOB,
                    deadline_s=self.cfg.JOB_DEADLINE_S, serp_query=row.get("serp_query"),
@@ -169,7 +170,7 @@ class JobFactory:
         prompt, lang, loc = self.rng.choice(CANARY_PROMPTS)
         today = dt.datetime.now(dt.timezone.utc).date()
         days = [today + dt.timedelta(days=d) for d in (-1, 0, 1)]
-        return Job(kind="canary", prompt=prompt, engine=self.rng.choice([e for e in self.engine_ids if eng.get(e).web_search] or self.engine_ids),
+        return Job(kind="canary", prompt=prompt, engine=self.rng.choice([e for e in self.engines() if eng.get(e).web_search] or self.engines()),
                    location=loc, language=lang, samples=self.cfg.SAMPLES_PER_JOB, deadline_s=self.cfg.JOB_DEADLINE_S,
                    canary_expect=[d.isoformat() for d in days])
 
@@ -222,9 +223,15 @@ class JobFactory:
         tasks = list(shares) or ["answer"]
         return self.rng.choices(tasks, weights=[shares.get(t, 1.0) for t in tasks])[0]
 
+    def engines(self) -> list[str]:
+        """Engines to make index and canary answer jobs for: the ones at least one working miner serves (1.1.16),
+        all of them when none is known."""
+        live = [e for e in self.engine_ids if self.live_engines is None or e in self.live_engines]
+        return live or self.engine_ids
+
     def _scheduled_answer(self) -> Job:
         """Index answer job for the (prompt, engine) pair asked longest ago."""
-        keys = {sched_key("answer", r, e): (r, e) for r in self.index if r.get("task", "answer") == "answer" for e in self.engine_ids}
+        keys = {sched_key("answer", r, e): (r, e) for r in self.index if r.get("task", "answer") == "answer" for e in self.engines()}
         if not keys:
             return self._job(self.rng.choice(self.index), "index")
         key = self.sched.pick(list(keys))

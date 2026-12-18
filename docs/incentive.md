@@ -33,6 +33,10 @@ The full formulas are in [`../DESIGN.md`](../DESIGN.md) sections 4 to 6. This pa
 
 Data tasks share 70%, the humanizer 30%. The share of a pool with no qualifying miners goes to the pools that have miners, in proportion to their shares.
 
+**The answer pool is split by engine (since 1.1.16).** Each answer engine (ChatGPT, Claude, Perplexity, Gemini, DeepSeek, GLM, Kimi) gets an equal part of the answer pool, shared by the miners scored on that engine, by their quality on it. An engine nobody serves gives its part to the others. So serving an engine few miners serve pays more than crowding the cheapest one. It starts 24 hours after the validator's first per-engine score; until then the answer pool is one pool.
+
+**Miners that keep erroring are skipped (since 1.1.16).** If your last 5 jobs on a task, or on one answer engine, all errored (no connection, an HTTP error, a malformed reply), you get no jobs on it for an hour, then one retry. Answer jobs are only made for engines at least one working miner serves.
+
 ## How much is paid: the fair-pay budget
 
 Miners are paid for the work they do, not a fixed slice of emission.

@@ -2,6 +2,16 @@
 
 Versions follow `MAJOR.MINOR.PATCH`. A change to the wire protocol bumps `PROTOCOL_VERSION` in `sn47im/__init__.py`; validators stop sending jobs to miners below it.
 
+## 1.1.16 (Dec 18 2026, answer engines)
+
+Validators: update and restart. Miners: serving more answer engines now pays (see below).
+
+Since Dec 17 nearly all miners answered only Perplexity and Claude. The validator still spread answer jobs over all 7 engines, so jobs for Gemini, DeepSeek, GLM and Kimi went only to two offline miners and ChatGPT jobs to three miners that errored on every one. About half of all answer jobs paid nobody.
+
+- **Answer pool split by engine.** Each of the 7 engines gets an equal part of the answer pool, shared by the miners scored on it, by their quality on that engine (a per-engine EMA, seeded with the miner's answer quality). An engine nobody is scored on gives its part to the others. Before, pay inside the answer pool did not depend on which engines a miner served, so serving only the cheapest engine paid best. Starts 24 h after the first per-engine score (`SN47_ENGINE_POOLS_WARMUP_S`); until then, one answer pool as before.
+- **Erroring miners skipped.** A miner whose last 5 jobs on a task or answer engine all errored (connection, HTTP error, malformed reply, engine not served) gets no jobs there for an hour, then one retry. Scored misses (failed spot checks, low scores) don't count.
+- **Answer jobs only for served engines.** Index and canary answer jobs go only to engines at least one working miner serves; client jobs keep their engine.
+
 ## 1.1.15 (Dec 18 2026, paid detector draw)
 
 Validators: update and restart. Miners need nothing. From a miner report (thank you to the reporter).

@@ -92,6 +92,15 @@ class Config:
     QUALITY_POWER_HUMANIZER: float = 2.0      # inside the humanizer pool, weight by score^2
     HUMANIZER_DEADLINE_S: float = 90.0
     MIN_ACTIVE_JOBS_DATA: int = 8      # like MIN_ACTIVE_JOBS, for the data tasks (fewer jobs each)
+    # 1.1.16: the answer pool is split by engine (each engine paid by its own quality), so serving an engine few
+    # miners serve pays more than crowding the cheapest one. Shares are relative; engines nobody serves drop out.
+    ANSWER_ENGINE_POOLS: bool = True
+    ANSWER_ENGINE_SHARES: str = "chatgpt:1,claude:1,perplexity:1,gemini:1,deepseek:1,glm:1,kimi:1"
+    MIN_ACTIVE_JOBS_ENGINE: int = 6    # valid jobs in 24h on one engine for full weight in that engine's pool
+    ENGINE_POOLS_WARMUP_S: float = 86_400.0   # per-engine history needed before the engine pools replace the single one
+    # 1.1.16: a miner whose last FAIL_STREAK jobs on a task (or answer engine) all errored gets none for COOLDOWN_S
+    FAIL_STREAK: int = 5
+    FAIL_COOLDOWN_S: float = 3600.0
     # humanizer cost tiers (Dec 13 2026): free CPU checks on every candidate, the judge and the paid detectors only on
     # the day's best rewrites by open-detector score. Score = (detectors passed / (1 + paid detectors))^2 x readability/10.
     HUMANIZER_OPEN_DETECTOR: str = "raid"          # CPU, free, every candidate
@@ -162,6 +171,9 @@ class Config:
                 k, v = part.split(":", 1)
                 out[k.strip()] = float(v)
         return out
+
+    def engine_shares(self) -> dict[str, float]:
+        return self._table(self.ANSWER_ENGINE_SHARES)
 
     def unit_costs(self) -> dict[str, float]:
         return self._table(self.UNIT_COSTS_USD)

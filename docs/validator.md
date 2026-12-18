@@ -93,6 +93,8 @@ Every number in `sn47im/config.py` can be overridden with an `SN47_` env var. Th
 | `SN47_TASKS_ENABLED` | all seven | turn a pool off (its jobs stop and its share goes to the other pools) |
 | `SN47_JOBS_PER_ROUND` | 8 | jobs per round |
 | `SN47_ROUND_INTERVAL_S` | 60 | seconds between round starts |
+| `SN47_ANSWER_ENGINE_POOLS`, `SN47_ANSWER_ENGINE_SHARES` | `1`, equal over the 7 engines | split the answer pool by engine, each engine by its own quality (1.1.16); `SN47_ENGINE_POOLS_WARMUP_S` (86400) of per-engine history first |
+| `SN47_FAIL_STREAK`, `SN47_FAIL_COOLDOWN_S` | `5`, `3600` | a miner whose last 5 jobs on a task or answer engine all errored gets none there for an hour (1.1.16) |
 | `SN47_ROUNDS_IN_FLIGHT` | 3 | rounds that may run at once, so a slow miner holds up only its own round (1 = one after another, the pre-1.1.12 loop) |
 | `SN47_BUDGET_MAX` | 1.0 | ceiling on B, the share of the miner slot outside miners get (the Optia validator runs 0.40) |
 | `SN47_SPOT_PER_MINER_DAY` | `serp:5,answer:1` | random spot checks each miner gets per UTC day. Other tasks are checked by agreement, canaries and freshness |
