@@ -208,7 +208,7 @@ Every detector gets `plain_text(rewrite)`: markdown markers removed.
 Gates 1 to 6 run at job time and cost nothing. Rewrites that pass wait in `state/humanizer_pending.json`. Every `HUMANIZER_BATCH_S` (6 h) the batch is drawn at random (ranked by the open detector only when it is scored), and only that share gets paid calls (daily quotas spread over the day's batches):
 
 7. **judge** (`HUMANIZER_JUDGE_TOP_DAY`, 100 a day): Claude Haiku quality judge: readability at least 7, at most 1 below the draft, 0 factual changes, no injection. It lists each difference and flags the ones that change a checkable fact; the flags are the count (dropped stock phrases and intensifiers are not facts)
-8. **paid detectors** (`HUMANIZER_PAID_TOP_DAY`): GPTZero on 25 judged rewrites a day, Pangram on 5, highest readability first; each sees one random ~150-word passage (`HUMANIZER_PAID_WINDOW_WORDS`, 1.1.9)
+8. **paid detectors** (`HUMANIZER_PAID_TOP_DAY`): GPTZero on 25 judged rewrites a day, Pangram on 5, a random draw with one per miner first (1.1.15); each sees one random ~150-word passage (`HUMANIZER_PAID_WINDOW_WORDS`, 1.1.9)
 
 ```
 score = (k / n)^2 * readability / 10        k = detectors with p(human) >= 0.5 among GPTZero, Pangram (n = 2; + open when scored)

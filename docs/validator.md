@@ -106,7 +106,7 @@ Every number in `sn47im/config.py` can be overridden with an `SN47_` env var. Th
 | `OPTIA_DETECTOR_URL`, `OPTIA_DETECTOR_HOTKEY` | unset | Optia detector proxy and its public hotkey. Requests are signed by your validator hotkey (btauth/1); only validators with a permit are served. Without it humanizer jobs are not sent |
 | `SN47_HUMANIZER_BAR_FRACTION`, `SN47_HUMANIZER_BELOW_BAR_MULT` | 0.90, 0.25 | improvement bar: full fair pay only at or above 0.90 x the best top-3 humanizer quality so far; below it 0.25x cost. All validators must use the same values |
 | `SN47_HUMANIZER_PAID_WINDOW_WORDS` | `150` | paid detectors see a random passage this long, starting at a sentence (0 = the whole rewrite); cuts the per-word cost about 60% |
-| `SN47_HUMANIZER_JUDGE_TOP_DAY`, `SN47_HUMANIZER_PAID_TOP_DAY` | `100`, `gptzero:25,pangram:5` | how many rewrites a day are drawn for the judge, and how many judged ones (best readability first) get each paid detector |
+| `SN47_HUMANIZER_JUDGE_TOP_DAY`, `SN47_HUMANIZER_PAID_TOP_DAY` | `100`, `gptzero:25,pangram:5` | how many rewrites a day are drawn for the judge, and how many judged ones get each paid detector (a random draw, one per miner first, since 1.1.15) |
 | `SN47_HUMANIZER_PAY_PER_MINER_DAY` | `20` | rewrites per miner per UTC day that count toward the humanizer pool's pay factor |
 | `SN47_HUMANIZER_OPEN_SCORED` | `0` | `1` lets the open detector rank and count again (off since 1.1.6: it scored markdown, not writing) |
 | `SN47_JUDGE`, `ANTHROPIC_API_KEY` | `proxy` | `anthropic` runs the quality judge directly on Claude Haiku 5.5 instead of through the proxy |

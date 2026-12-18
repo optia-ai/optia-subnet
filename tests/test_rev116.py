@@ -2,6 +2,7 @@
 import asyncio
 import json
 import os
+import random
 import re
 
 from sn47im.config import Config
@@ -94,16 +95,23 @@ class Counting:
         return Detection({d: 0.9 for d in detectors}, None)
 
 
-def test_paid_detectors_go_to_best_readability_first():
-    cfg = Config()
-    cfg.HUMANIZER_PAID_TOP_DAY, cfg.HUMANIZER_BATCH_S = "gptzero:1", 86_400
-    panel = Counting()
-    sc = HumanizerScorer(panel, Emb(), ByLen(), cfg)
-    for i in range(5):
-        sc.pending.append({"t": NOW, "job": f"j{i}", "kind": "index", "uid": i + 1, "src": SRC,
-                           "text": _rewrite(SRC) + (" BEST" if i == 3 else ""), "meaning": 0.9, "open": 0.0})
-    fin = _final(sc)
-    assert len(panel.paid) == 1 and "BEST" in panel.paid[0] and fin[4].parts["k"] == 1
+def test_paid_detectors_ignore_readability():
+    """1.1.15: a random draw, not best readability first (1.1.6 to 1.1.14): the better-read rewrite gets the one
+    paid check only about 1 time in 5."""
+    hits = 0
+    for seed in range(200):
+        cfg = Config()
+        cfg.HUMANIZER_PAID_TOP_DAY, cfg.HUMANIZER_BATCH_S = "gptzero:1", 86_400
+        panel = Counting()
+        sc = HumanizerScorer(panel, Emb(), ByLen(), cfg, rng=random.Random(seed))
+        for i in range(5):
+            sc.pending.append({"t": NOW, "job": f"j{i}", "kind": "index", "uid": i + 1, "src": SRC,
+                               "text": _rewrite(SRC) + (" BEST" if i == 3 else ""), "meaning": 0.9, "open": 0.0})
+        _final(sc)
+        assert len(panel.paid) == 1
+        hits += "BEST" in panel.paid[0]
+    assert 15 < hits < 65
+
 
 
 def test_judge_prompt_counts_only_checkable_facts():

@@ -2,6 +2,12 @@
 
 Versions follow `MAJOR.MINOR.PATCH`. A change to the wire protocol bumps `PROTOCOL_VERSION` in `sn47im/__init__.py`; validators stop sending jobs to miners below it.
 
+## 1.1.15 (Dec 18 2026, paid detector draw)
+
+Validators: update and restart. Miners need nothing. From a miner report (thank you to the reporter).
+
+- Paid detectors: the judged rewrites that get a paid check are now a random draw, one per miner before any miner gets a second, with miners in random order. From 1.1.6 to 1.1.14 they went to the highest readability first, so rewrites the judge rated 8.0 never got a Pangram check while 8.5 and 9.0 rewrites took every slot. Readability still counts in the score (`(k / n)^2 x readability / 10`); it no longer decides who gets checked. Same number of checks a day, same cost.
+
 ## 1.1.14 (Dec 16 2026, job selection and Pangram bench)
 
 Validators: update and restart. Miners need nothing. Job selection fix from a miner report (thank you to the reporter).

@@ -15,7 +15,8 @@ Every HUMANIZER_BATCH_S (6 h) the pending rewrites are drawn at random (or ranke
 scored), and only that share of the day gets paid calls:
   7. judge       HUMANIZER_JUDGE_TOP_DAY (100) a day: Claude Haiku quality judge, readability >= 7, no worse than the
                  input minus 1, 0 factual changes (checkable facts only; dropped stock phrases are not facts)
-  8. paid        HUMANIZER_PAID_TOP_DAY: GPTZero on 25, Pangram on 5 of the judged rewrites, best readability first
+  8. paid        HUMANIZER_PAID_TOP_DAY: GPTZero on 25, Pangram on 5 of the judged rewrites, drawn at random, one
+                 per miner before any miner gets a second (1.1.15; 1.1.6 to 1.1.14 took the best readability first)
   A detector is passed when its human probability is >= 0.5.
 
   score = (k / n)^2 x readability/10, k = detectors passed, n = the paid detectors (2 by default; + 1 when the open
@@ -205,6 +206,24 @@ def ngram_jaccard(a: str, b: str, n: int = 5) -> float:
     if not sa or not sb:
         return 0.0
     return len(sa & sb) / len(sa | sb)
+
+
+def paid_draw(passed: list, rng: random.Random) -> list:
+    """Order judge-passed (candidate, verdict) pairs for the paid detectors: miners in random order, each miner's
+    rewrites in random order, every miner's first rewrite before anyone's second. Each miner gets the same chance
+    whatever its readability or how many rewrites it sent."""
+    by_uid: dict[int, list] = {}
+    for cv in passed:
+        by_uid.setdefault(cv[0]["uid"], []).append(cv)
+    uids = list(by_uid)
+    rng.shuffle(uids)
+    for u in uids:
+        rng.shuffle(by_uid[u])
+    out, i = [], 0
+    while len(out) < len(passed):
+        out += [by_uid[u][i] for u in uids if i < len(by_uid[u])]
+        i += 1
+    return out
 
 
 def final_score(k: int, readability: float, n_detectors: int = 3) -> float:
@@ -621,8 +640,10 @@ class HumanizerScorer:
                 continue
             row = Row(c["uid"], 0.0, "judge", 0, det, c["meaning"], v.readability)
             out.append((c, JobScore(c["uid"], 0.0, False, why, parts={"gate": "judge", "open": round(c["open"], 3)}), row))
-        # paid detectors on the best judged rewrites: highest readability first (the draw order breaks ties)
-        passed.sort(key=lambda cv: -cv[1].readability)
+        # paid detectors on a random draw of the judged rewrites, one per miner first (1.1.15, a miner report: best
+        # readability first never reached the 8.0 rewrites, and readability already counts in the score)
+        if not self.cfg.HUMANIZER_OPEN_SCORED:     # legacy mode keeps the open detector's ranking
+            passed = paid_draw(passed, self.rng)
         paid_scores: dict[int, dict[str, float]] = {i: {} for i in range(len(passed))}
         for name, total in self.cfg.paid_top().items():
             q = self._quota(total, self._paid.get(name, 0), now)

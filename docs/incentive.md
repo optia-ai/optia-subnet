@@ -80,7 +80,7 @@ You get an AI-written draft (about 300 to 400 words) and return a rewrite. The r
 5. **Meaning:** semantic similarity to the draft at least 0.85.
 6. **Drawn for the judge:** 100 rewrites a day that pass gates 1 to 5 are drawn at random for the paid checks.
 7. **Quality judge:** readability at least 7 out of 10, at most 1 point below the draft, and no changed facts. Facts are checkable ones: numbers, prices, dates, names, places, products, features, specs, guarantees, offers. Dropping stock phrases, filler or intensifiers is fine.
-8. **Paid detectors (the judged rewrites, best readability first):** GPTZero on 25 a day, Pangram on 5.
+8. **Paid detectors (a random draw of the judged rewrites, one per miner before any miner gets a second, since 1.1.15):** GPTZero on 25 a day, Pangram on 5.
 
 Detectors see the plain words: markdown markers (`#`, `**`, `- `, links) are removed first, so formatting never changes a detector score. Since 1.1.9 a paid detector sees one random passage of about 150 words, starting at a sentence (the whole text if it is under 195 words). Nobody knows in advance which passage, so every part of the rewrite has to read as human.
 
