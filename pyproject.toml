@@ -20,6 +20,7 @@ proxy = ["fastapi>=0.110", "uvicorn>=0.29", "torch>=2.6", "transformers>=4.48", 
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
 
 [tool.ruff]
 line-length = 140
