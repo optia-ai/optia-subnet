@@ -693,14 +693,17 @@ class HumanizerScorer:
                 except Exception as e:
                     log.warning("%s failed for uid %s: %r", name, c["uid"], e)
                     continue
+                if name not in d.scores:   # 1.2.0: the proxy gave no reading (Dec 18-20: Pangram HTTP 402, credits
+                    # out); the draw is not used up, so the miner is drawn again once the detector is back
+                    log.warning("%s gave no reading for uid %s (detector down?)", name, c["uid"])
+                    continue
                 if not follow:
                     self._paid[name] = self._paid.get(name, 0) + 1
                 self._checked.setdefault(name, []).append(int(c["uid"]))
                 self._cost(f"detector_{name}", est, d.charged_usd)
-                if name in d.scores:
-                    paid_scores[i][name] = d.scores[name]
-                    if name == self.cfg.HUMANIZER_PAY_DETECTOR and d.scores[name] >= PASS_AT:
-                        self._passed_at[str(c["uid"])] = now
+                paid_scores[i][name] = d.scores[name]
+                if name == self.cfg.HUMANIZER_PAY_DETECTOR and d.scores[name] >= PASS_AT:
+                    self._passed_at[str(c["uid"])] = now
         for i, (c, v) in enumerate(passed):
             det = {self.open_detector: c["open"], **paid_scores[i]}
             k = sum(1 for name, p in det.items() if p >= PASS_AT and (name != self.open_detector or self.cfg.HUMANIZER_OPEN_SCORED))

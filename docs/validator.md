@@ -100,7 +100,7 @@ Every number in `sn47im/config.py` can be overridden with an `SN47_` env var. Th
 | `SN47_SPOT_PER_MINER_DAY` | `serp:5,answer:1` | random spot checks each miner gets per UTC day. Other tasks are checked by agreement, canaries and freshness |
 | `SN47_STRIKE_ZERO_S` | 86400 | a failed spot check zeroes that miner's weight for this long |
 | `SN47_COST_CAP_USD_DAY` | 10 | hard cap on paid calls per UTC day (spot checks, detectors, judge, daily bench). Past it they are skipped and logged |
-| `SN47_BURN_MIN` / `SN47_BURN_FORCE` | 0 / 0 | burn floor / exact burn. 0 since 1.1.1 (paid); 1.0 is the kill switch (everything burns). `-1` hands it to the pool gate |
+| `SN47_BURN_MIN` / `SN47_BURN_FORCE` | 0 / 0.5 | burn floor / exact burn of the miner slot to UID 0. 0.5 since 1.2.0 (0 from 1.1.1); 1.0 is the kill switch (everything burns). `-1` hands it to the pool gate |
 | `SN47_MIN_VALIDATOR_STAKE` | 0 | what miners require from validators |
 | `OPTIC_JOBS_URL`, `OPTIC_JOBS_TOKEN` | unset | Optia client job queue |
 | `SN47_ENGINES` | all | answer engines to issue |
@@ -108,6 +108,7 @@ Every number in `sn47im/config.py` can be overridden with an `SN47_` env var. Th
 | `OPTIA_DETECTOR_URL`, `OPTIA_DETECTOR_HOTKEY` | unset | Optia detector proxy and its public hotkey. Requests are signed by your validator hotkey (btauth/1); only validators with a permit are served. Without it humanizer jobs are not sent |
 | `SN47_HUMANIZER_BAR_FRACTION`, `SN47_HUMANIZER_BELOW_BAR_MULT` | 0.90, 0.25 | improvement bar: full fair pay only at or above 0.90 x the best top-3 humanizer quality so far; below it 0.25x cost. All validators must use the same values |
 | `SN47_HUMANIZER_PAID_WINDOW_WORDS` | `0` | paid detectors see the whole rewrite (1.1.17); a number = a random passage this long, starting at a sentence |
+| `SN47_MINER_PAY_ALPHA_DAY`, `SN47_PAY_GATE_HUMANIZER`, `SN47_PAY_TOP_CURVE`, `SN47_PAY_TOP_PER_COLDKEY` | `600`, `1`, `0.25,0.18,0.14,0.11,0.09,0.07,0.06,0.04,0.03,0.03`, `1` | 1.2.0: the daily miner pot, the Humanizer gate on all pay, the top-10 curve and ranks per coldkey; pot `0` = the 1.1.x pools |
 | `SN47_HUMANIZER_PASS_ONLY`, `SN47_HUMANIZER_PASS_MEAN`, `SN47_HUMANIZER_PAY_DETECTOR` | `1`, `0.5`, `pangram` | the humanizer pool pays only miners whose 7-day mean reading on the pay detector passes (1.1.17) |
 | `SN47_HUMANIZER_CARRY_SHARE`, `SN47_HUMANIZER_CARRY_MAX_DAYS`, `SN47_HUMANIZER_CARRY_PAYOUT` | `0.5`, `7`, `1` | with no passer: share of the pool that rolls over (rest to the treasury), the most days of pool kept, and extra pools a day paid out once someone passes |
 | `SN47_HUMANIZER_JUDGE_TOP_DAY`, `SN47_HUMANIZER_PAID_TOP_DAY` | `100`, `gptzero:25,pangram:10` | how many rewrites a day are drawn for the judge, and the daily lottery size per paid detector (one per miner a day, since 1.1.17; follow-ups for recent passers come on top) |

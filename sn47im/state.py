@@ -320,6 +320,8 @@ class ScoreState:
         The owner UID gets weight only for the burn, that fallback, or when nobody can be paid and there is no treasury."""
         owner = cfg.OWNER_UID if burn_uid is None else burn_uid
         burn = 1.0 if burn != burn else min(1.0, max(0.0, burn))   # NaN or out of range: burn everything
+        if cfg.pay_curve() and budget is not None:   # 1.2.0: fixed pot, Humanizer gate, top N
+            return self._allocate_top(burn, cfg, now, owner, treasury_uid)
         if budget is None:
             B = 1.0
         else:
@@ -387,6 +389,87 @@ class ScoreState:
         w[owner] += burn
         tre = w.get(treasury_uid, 0.0) if treasury_uid is not None else 0.0
         return Allocation(w, burn, B, treasury_uid, tre, w[owner], pools, note, hum_pool, carry_in, carry_out)
+
+    def pay_gate(self, cfg: Config = CFG, now: float | None = None) -> set[int] | None:
+        """1.2.0: UIDs whose 7-day mean pay-detector (Pangram) reading passes, HUMANIZER_PASS_MEAN or more.
+        None (gate open) when no miner got any reading for PAY_GATE_OUTAGE_H: our detector is down, not the miners."""
+        now = now or time.time()
+        last = max((t for m in self.miners.values() for t, _ in m.ph), default=0.0)
+        if cfg.PAY_GATE_OUTAGE_H > 0 and now - last > cfg.PAY_GATE_OUTAGE_H * HOUR:
+            return None
+        out = set()
+        for uid, m in self.miners.items():
+            p, n = m.pay_reading(now)
+            if uid != cfg.OWNER_UID and n and p >= cfg.HUMANIZER_PASS_MEAN:
+                out.add(uid)
+        return out
+
+    def merit(self, cfg: Config = CFG, now: float | None = None, skip: set[int] = frozenset()) -> dict[int, float]:
+        """1.2.0: each miner's share of the task pools (TASK_SHARES, answer split by engine), for ranking only.
+        Only miners through the Humanizer gate (when PAY_GATE_HUMANIZER) count."""
+        now = now or time.time()
+        gate = self.pay_gate(cfg, now) if cfg.PAY_GATE_HUMANIZER else None
+        ok = lambda u, r: u not in skip and r == r and r > 0 and (gate is None or u in gate)   # noqa: E731
+        out: dict[int, float] = {}
+        for task, share in cfg.shares().items():
+            subs = self.engine_pools(cfg, now) if task == "answer" else {}
+            parts = ([(share * cfg.engine_shares().get(e, 1.0) / sum(cfg.engine_shares().get(x, 1.0) for x in subs), raw)
+                      for e, raw in subs.items()] if subs else [(share, self.raw_scores(cfg, now, task))])
+            for mass, raw in parts:
+                raw = {u: r for u, r in raw.items() if ok(u, r)}
+                total = sum(raw.values())
+                for u, r in raw.items():
+                    out[u] = out.get(u, 0.0) + mass * r / total
+        return out
+
+    def _allocate_top(self, burn: float, cfg: Config, now: float | None, owner: int, treasury_uid: int | None) -> Allocation:
+        """1.2.0 weights. Of the miner slot: `burn` to UID 0; a fixed pot (MINER_PAY_ALPHA_DAY) to the top miners
+        through the Humanizer gate, rank i getting PAY_TOP_CURVE[i] of the pot (one rank per coldkey); the rest to
+        the treasury. Unfilled ranks are withheld: HUMANIZER_CARRY_SHARE of them is owed back as rollover."""
+        now = now or time.time()
+        curve = cfg.pay_curve()
+        unburned = 1.0 - burn
+        B = 0.0 if unburned <= 0 else min(1.0, cfg.MINER_PAY_ALPHA_DAY / (cfg.MINER_SLOT_ALPHA_DAY * unburned))
+        pot = unburned * B
+        skip = {owner} | ({treasury_uid} if treasury_uid is not None else set())
+        merit = self.merit(cfg, now, skip)
+        ranked: list[int] = []
+        per_ck: dict[str, int] = {}
+        for u in sorted(merit, key=lambda x: (-merit[x], x)):
+            ck = self.miners[u].coldkey if u in self.miners else ""
+            if ck and cfg.PAY_TOP_PER_COLDKEY > 0 and per_ck.get(ck, 0) >= cfg.PAY_TOP_PER_COLDKEY:
+                continue
+            per_ck[ck] = per_ck.get(ck, 0) + 1
+            ranked.append(u)
+            if len(ranked) == len(curve):
+                break
+        w: dict[int, float] = {owner: burn}
+        for i, u in enumerate(ranked):
+            w[u] = w.get(u, 0.0) + pot * curve[i]
+        paid = pot * sum(curve[:len(ranked)])
+        withheld = max(0.0, pot - paid)
+        carry_in = withheld * cfg.HUMANIZER_CARRY_SHARE if cfg.HUMANIZER_CARRY_SHARE > 0 else 0.0
+        rest = unburned - paid
+        carry_out = 0.0
+        if ranked and self.hum_carry > 0:   # pay the rollover out to the ranked miners, by the same curve
+            carry_out = max(0.0, min(pot * cfg.HUMANIZER_CARRY_PAYOUT, rest))
+            cs = sum(curve[:len(ranked)])
+            for i, u in enumerate(ranked):
+                w[u] += carry_out * curve[i] / cs
+            rest -= carry_out
+        note = "" if ranked else "no miner through the Humanizer gate: pot withheld"
+        if rest > 0:
+            if treasury_uid is not None:
+                w[treasury_uid] = w.get(treasury_uid, 0.0) + rest
+            else:
+                w[owner] += rest
+                note = (note + "; " if note else "") + "treasury not valid: rest to the owner UID"
+        tre = w.get(treasury_uid, 0.0) if treasury_uid is not None else 0.0
+        gate = self.pay_gate(cfg, now) if cfg.PAY_GATE_HUMANIZER else None
+        if cfg.PAY_GATE_HUMANIZER and gate is None:
+            note = (note + "; " if note else "") + "pay detector down: Humanizer gate open"
+        pools = {"top": round(paid + carry_out, 6), "ranked": len(ranked), "gate": -1 if gate is None else len(gate)}
+        return Allocation(w, burn, B, treasury_uid, tre, w[owner], pools, note, pot, carry_in, carry_out)
 
     def settle_carry(self, alloc: Allocation, cfg: Config = CFG, now: float | None = None) -> None:
         """1.1.17: after weights are set, move the humanizer rollover by the time since the last set (at most 2 h):
