@@ -39,8 +39,8 @@ def message(res: dict, sh: Path, host: str) -> str:
             f"{res['n_coldkeys']} miners, {res['total_bonus_alpha']:.2f} α total "
             f"(cap {res.get('cap_alpha', 0):.1f} α = 30% of treasury inflow {res.get('treasury_inflow_alpha', 0):.1f} α)\n"
             f"{top or '  nobody qualified'}\n"
-            + ("Pay from the treasury wallet (asks before each transfer):\n"
-               (f"scp {host}:{sh} . && bash {sh.name}" if host else f"bash {sh}") if res["n_coldkeys"] else "Nothing to pay."))
+            + ("Pay everyone in one transaction from the treasury wallet (dry-run first, then asks once):\n"
+               + (f"scp {host}:{sh} . && bash {sh.name}" if host else f"bash {sh}") if res["n_coldkeys"] else "Nothing to pay."))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -63,7 +63,7 @@ def main(argv: list[str] | None = None) -> int:
             telegram(a.telegram_env, f"SN47 holding bonus {week}: the run FAILED (exit {rc}). Check stake-rewards.log.")
         return rc or 1
     res = json.loads(js.read_text())
-    text = message(res, out / f"transfers-{y}-{w:02d}.sh", a.host)
+    text = message(res, out / f"batch-{y}-{w:02d}.sh", a.host)
     print(text)
     if a.telegram_env:
         telegram(a.telegram_env, text)

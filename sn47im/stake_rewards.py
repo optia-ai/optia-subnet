@@ -478,13 +478,55 @@ def transfers_script(res: dict, *, wallet_name: str, network: str, proxy: str | 
     return "\n".join(lines) + "\n"
 
 
+BATCH_MAX = 100  # transfers per batch_all extrinsic; more rows are split into several batches
+
+
+def batch_intents(res: dict) -> list[list[dict]]:
+    """The payouts as `btcli tx batch` intents (Utility.batch_all: all or nothing), BATCH_MAX per batch."""
+    th = res["treasury_hotkey"]
+    items = []
+    for r in res["rows"]:
+        if not SS58_RE.match(r["coldkey"]):
+            raise ValueError(f"not an ss58 address: {r['coldkey']!r}")
+        items.append({"op": "transfer_stake", "dest_coldkey_ss58": r["coldkey"], "hotkey_ss58": th,
+                      "origin_netuid": res["netuid"], "dest_netuid": res["netuid"],
+                      "amount_alpha": f"{r['bonus_alpha']:.6f}"})
+    return [items[i:i + BATCH_MAX] for i in range(0, len(items), BATCH_MAX)]
+
+
+def batch_script(res: dict, *, wallet_name: str, network: str, **_ignored) -> str:
+    """One signature pays everyone: each batch is a single Utility.batch_all extrinsic, so either every
+    transfer in it lands or none does. Dry-runs each batch first; btcli asks before it submits (no --yes)."""
+    th = res["treasury_hotkey"]
+    q = shlex.quote
+    lines = [
+        "#!/usr/bin/env bash",
+        "set -euo pipefail",
+        f"# SN47 (Optia) stake rewards for {res['week']}: {res['n_coldkeys']} transfers, "
+        f"{res['total_bonus_alpha']:.6f} alpha, paid in one batch per {BATCH_MAX} transfers.",
+        "# Each batch is one Utility.batch_all transaction: one confirmation, one signature, all or nothing.",
+        "# Needs btcli 11 (`btcli tx batch`). Public addresses only. No keys, mnemonics or passwords.",
+        f'W="${{1:-{wallet_name}}}"   # treasury wallet name; pass another as the first argument',
+    ]
+    if not th:
+        lines += ['echo "TREASURY_HOTKEY is not set in sn47im config; fix it and regenerate." >&2', "exit 1"]
+    for i, chunk in enumerate(batch_intents(res), 1):
+        total = sum(float(c["amount_alpha"]) for c in chunk)
+        js = json.dumps(chunk, separators=(",", ":"))
+        lines += ["", f"# batch {i}: {len(chunk)} transfers, {total:.6f} alpha",
+                  f"B{i}={q(js)}",
+                  f'btcli tx batch --network {q(network)} --wallet "$W" --intents "$B{i}" --dry-run',
+                  f'btcli tx batch --network {q(network)} --wallet "$W" --intents "$B{i}"']
+    return "\n".join(lines) + "\n"
+
+
 def write_outputs(res: dict, out_dir: str | Path, **script_kw) -> dict[str, Path]:
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     y, w = parse_week(res["week"])
     tag = f"{y}-{w:02d}"
     paths = {"csv": out / f"payouts-{tag}.csv", "json": out / f"payouts-{tag}.json",
-             "sh": out / f"transfers-{tag}.sh"}
+             "sh": out / f"transfers-{tag}.sh", "batch": out / f"batch-{tag}.sh"}
     with paths["csv"].open("w", newline="") as f:
         wr = csv.writer(f)
         wr.writerow(["coldkey", "earned_alpha", "retained_alpha", "bonus_alpha"])
@@ -493,6 +535,7 @@ def write_outputs(res: dict, out_dir: str | Path, **script_kw) -> dict[str, Path
                          f"{r['bonus_alpha']:.6f}"])
     paths["json"].write_text(json.dumps(res, indent=1) + "\n")
     paths["sh"].write_text(transfers_script(res, **script_kw))
+    paths["batch"].write_text(batch_script(res, **script_kw))
     return paths
 
 

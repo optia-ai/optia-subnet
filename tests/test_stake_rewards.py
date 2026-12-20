@@ -3,6 +3,7 @@ import csv
 import hashlib
 import json
 from datetime import datetime, timezone
+from pathlib import Path
 
 import pytest
 
@@ -363,3 +364,45 @@ def test_strict_tiers():
     assert sr.kept_share(100, 50, 0) == 0.0                            # sold old stake before earning anything
     assert sr.kept_share(100, 100, 0) == 1.0
     assert sr.kept_share(100, 175, 100) == 0.75
+
+
+def test_batch_script_one_signature_all_or_nothing(tmp_path, monkeypatch):
+    res = run(fixture([e(addr("h1"), HOLD, 100), e(addr("h2"), SELL, 100)],
+                      [{"block": 0, "stakes": {HOLD: 100, SELL: 100}}]), treasury_hotkey=TREAS_HK)
+    sh = sr.batch_script(res, wallet_name="optia_treasury", network="finney")
+    assert sh.startswith("#!/usr/bin/env bash\nset -euo pipefail\n") and 'W="${1:-optia_treasury}"' in sh
+    cmds = [ln for ln in sh.splitlines() if ln.startswith("btcli")]
+    assert cmds == ['btcli tx batch --network finney --wallet "$W" --intents "$B1" --dry-run',
+                    'btcli tx batch --network finney --wallet "$W" --intents "$B1"']
+    for bad in ("--yes", "--no-prompt", " -y", "mnemonic ", "password-file"):
+        assert bad not in sh
+    (chunk,) = sr.batch_intents(res)
+    assert [c["dest_coldkey_ss58"] for c in chunk] == [r["coldkey"] for r in res["rows"]]
+    assert all(c["op"] == "transfer_stake" and c["hotkey_ss58"] == TREAS_HK and c["origin_netuid"] == 47
+               and c["dest_netuid"] == 47 for c in chunk)
+    assert sum(float(c["amount_alpha"]) for c in chunk) == pytest.approx(res["total_bonus_alpha"])
+    # the intents line is shell-quoted JSON that bash hands to btcli unchanged
+    import subprocess
+    b1 = [ln for ln in sh.splitlines() if ln.startswith("B1=")][0]
+    out = subprocess.run(["bash", "-c", b1 + '\nprintf %s "$B1"'], capture_output=True, text=True).stdout
+    assert json.loads(out) == chunk
+    # more rows than BATCH_MAX split into several batches
+    monkeypatch.setattr(sr, "BATCH_MAX", 1)
+    assert len(sr.batch_intents(res)) == 2 and sr.batch_script(res, wallet_name="w", network="finney").count("--dry-run") == 2
+    res["treasury_hotkey"] = ""
+    assert "exit 1" in sr.batch_script(res, wallet_name="w", network="finney")
+    res["rows"][0]["coldkey"] = "5abc'; rm -rf /"
+    with pytest.raises(ValueError):
+        sr.batch_script(res, wallet_name="w", network="finney")
+
+
+def test_weekly_message_builds(tmp_path):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("srw", Path(__file__).parent.parent / "scripts" / "stake_rewards_weekly.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    res = {"week": WEEK, "n_coldkeys": 1, "total_bonus_alpha": 5.0, "cap_alpha": 30.0, "treasury_inflow_alpha": 100.0,
+           "rows": [{"coldkey": HOLD, "earned_alpha": 10, "retained_alpha": 10, "streak": 1, "rate": .15, "bonus_alpha": 5.0}]}
+    txt = m.message(res, Path("/x/batch-2026-40.sh"), "root@host")
+    assert "scp root@host:/x/batch-2026-40.sh . && bash batch-2026-40.sh" in txt and "one transaction" in txt
+    assert "Nothing to pay." in m.message({**res, "n_coldkeys": 0, "rows": []}, Path("/x/b.sh"), "")
