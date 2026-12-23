@@ -31,7 +31,18 @@ def telegram(env_path: str, text: str) -> None:
                            timeout=20)
 
 
-def message(res: dict, sh: Path, host: str) -> str:
+def pay_text(res: dict, sh: Path, host: str, btcli_bin: str) -> str:
+    """The wallet and btcli 11 are on the validator host, so the command runs there."""
+    if not res["n_coldkeys"]:
+        return "Nothing to pay."
+    n = -(-res["n_coldkeys"] // sr.BATCH_MAX)
+    cmd = (f"PATH={btcli_bin}:$PATH " if btcli_bin else "") + f"bash {sh}"
+    where = f"1. Log in:\nssh {host}\n2. Run once there:\n" if host else "Run once:\n"
+    return (f"Pay from the treasury wallet: {n} batch(es), each asks before it sends.\n{where}{cmd}\n"
+            "If a batch fails, add its number at the end to restart there. Never repeat a batch that went through.")
+
+
+def message(res: dict, sh: Path, host: str, btcli_bin: str = "") -> str:
     rows = sorted(res["rows"], key=lambda r: -r["bonus_alpha"])
     top = "\n".join(f"  {r['coldkey'][:8]}… earned {r['earned_alpha']:.1f} kept {r['retained_alpha']:.1f} "
                     f"wk{r.get('streak', 0)} {r.get('rate', 0):.0%} -> {r['bonus_alpha']:.2f} α" for r in rows[:5])
@@ -39,8 +50,7 @@ def message(res: dict, sh: Path, host: str) -> str:
             f"{res['n_coldkeys']} miners, {res['total_bonus_alpha']:.2f} α total "
             f"(cap {res.get('cap_alpha', 0):.1f} α = 30% of treasury inflow {res.get('treasury_inflow_alpha', 0):.1f} α)\n"
             f"{top or '  nobody qualified'}\n"
-            + ("Pay everyone in one transaction from the treasury wallet (dry-run first, then asks once):\n"
-               + (f"scp {host}:{sh} . && bash {sh.name}" if host else f"bash {sh}") if res["n_coldkeys"] else "Nothing to pay."))
+            + pay_text(res, sh, host, btcli_bin))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -48,7 +58,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--week", default=None)
     ap.add_argument("--out-dir", default="state/stake_rewards")
     ap.add_argument("--telegram-env", default="")
-    ap.add_argument("--host", default="", help="ssh target shown in the scp line, e.g. user@validator")
+    ap.add_argument("--host", default="", help="ssh target shown in the message, e.g. user@validator")
+    ap.add_argument("--btcli-bin", default="", help="folder of the btcli 11 to use on that host")
     a = ap.parse_args(argv)
     week = a.week or sr.last_full_week()
     out = Path(a.out_dir).resolve()
@@ -63,7 +74,7 @@ def main(argv: list[str] | None = None) -> int:
             telegram(a.telegram_env, f"SN47 holding bonus {week}: the run FAILED (exit {rc}). Check stake-rewards.log.")
         return rc or 1
     res = json.loads(js.read_text())
-    text = message(res, out / f"batch-{y}-{w:02d}.sh", a.host)
+    text = message(res, out / f"batch-{y}-{w:02d}.sh", a.host, a.btcli_bin)
     print(text)
     if a.telegram_env:
         telegram(a.telegram_env, text)

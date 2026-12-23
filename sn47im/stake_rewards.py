@@ -478,7 +478,10 @@ def transfers_script(res: dict, *, wallet_name: str, network: str, proxy: str | 
     return "\n".join(lines) + "\n"
 
 
-BATCH_MAX = 100  # transfers per batch_all extrinsic; more rows are split into several batches
+# Transfers per batch_all extrinsic. One transfer_stake weighs about 93.2e9 ref_time and a normal extrinsic may use
+# 2.60e12, so 27 fit and 28 fail with ExhaustsResources (measured on finney, Dec 23 2026). `btcli --dry-run` does not
+# check this. 18 uses about 64% of the limit, which leaves room if the call gets heavier.
+BATCH_MAX = 18
 
 
 def batch_intents(res: dict) -> list[list[dict]]:
@@ -495,28 +498,37 @@ def batch_intents(res: dict) -> list[list[dict]]:
 
 
 def batch_script(res: dict, *, wallet_name: str, network: str, **_ignored) -> str:
-    """One signature pays everyone: each batch is a single Utility.batch_all extrinsic, so either every
-    transfer in it lands or none does. Dry-runs each batch first; btcli asks before it submits (no --yes)."""
+    """Pays in batches of BATCH_MAX. Each batch is one Utility.batch_all extrinsic: every transfer in it lands or
+    none does. btcli shows the plan and asks before each one (no --yes). The first argument restarts at a later
+    batch, so batches that already went through are never paid twice."""
     th = res["treasury_hotkey"]
     q = shlex.quote
+    chunks = batch_intents(res)
+    n = len(chunks)
     lines = [
         "#!/usr/bin/env bash",
         "set -euo pipefail",
         f"# SN47 (Optia) stake rewards for {res['week']}: {res['n_coldkeys']} transfers, "
-        f"{res['total_bonus_alpha']:.6f} alpha, paid in one batch per {BATCH_MAX} transfers.",
+        f"{res['total_bonus_alpha']:.6f} alpha, in {n} batch(es) of up to {BATCH_MAX}.",
         "# Each batch is one Utility.batch_all transaction: one confirmation, one signature, all or nothing.",
+        "# Usage: bash FILE [first_batch]. If batch 3 fails, fix the cause and run it again with 3.",
+        "# Never re-run a batch that already went through: it would pay those miners twice.",
         "# Needs btcli 11 (`btcli tx batch`). Public addresses only. No keys, mnemonics or passwords.",
-        f'W="${{1:-{wallet_name}}}"   # treasury wallet name; pass another as the first argument',
+        f'W="${{W:-{wallet_name}}}"   # treasury wallet name; set W=name to use another',
+        'START="${1:-1}"',
+        f'case "$START" in *[!0-9]*|"") echo "first_batch must be a number from 1 to {n}" >&2; exit 1;; esac',
+        'echo "btcli can take up to a minute to answer. Wait for it; do not start this twice."',
     ]
     if not th:
         lines += ['echo "TREASURY_HOTKEY is not set in sn47im config; fix it and regenerate." >&2', "exit 1"]
-    for i, chunk in enumerate(batch_intents(res), 1):
+    for i, chunk in enumerate(chunks, 1):
         total = sum(float(c["amount_alpha"]) for c in chunk)
         js = json.dumps(chunk, separators=(",", ":"))
-        lines += ["", f"# batch {i}: {len(chunk)} transfers, {total:.6f} alpha",
-                  f"B{i}={q(js)}",
-                  f'btcli tx batch --network {q(network)} --wallet "$W" --intents "$B{i}" --dry-run',
-                  f'btcli tx batch --network {q(network)} --wallet "$W" --intents "$B{i}"']
+        lines += ["", f"B{i}={q(js)}",
+                  f'if [ "$START" -le {i} ]; then',
+                  f'  echo; echo "=== batch {i}/{n}: {len(chunk)} transfers, {total:.6f} alpha ==="',
+                  f'  btcli tx batch --network {q(network)} --wallet "$W" --intents "$B{i}"',
+                  "fi"]
     return "\n".join(lines) + "\n"
 
 
