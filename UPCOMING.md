@@ -17,6 +17,7 @@ Scoring and protocol changes are listed here at least 7 days before they ship, s
 |---|---|---|
 | Dec 13 2026 (1.1.1) | **Paid.** Burn goes from 100% to fair pay: miners share a budget of 1.5× the cost of each passed job, between 20% and 100% of the miner slot. Scores and moving averages from 1.1.0 carry over. This shipped without the usual 7 days' notice | all pools |
 | Week of Dec 14 2026 | Weekly stake rewards (above) | all miners |
+| Dec 25 2026 (1.2.0) | **Miner slot split by shares.** 65% burned through UID 0, 25% to the top 10 miners through the Humanizer gate (7-day mean Pangram at least 0.5), 10% to the Optia Treasury for the holding bonus. See CHANGELOG.md | all miners |
 
 ## Planned
 

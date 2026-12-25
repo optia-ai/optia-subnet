@@ -264,7 +264,7 @@ B        = clamp(fair_pay_usd_24h / slot_usd, 0.20, 1.00)
 
 `sn47 sim --budget` prints B for several volumes. At launch prices (slot about $1,827 a day), the sim's launch volume (about 12,000 answers and 30,000 SERPs a day) gives B of about 30%; fair pay above $1,827 a day gives B = 100%.
 
-**Burn `b`.** `SN47_BURN_FORCE` defaults to 0 since 1.1.1 (Dec 13 2026): miners are paid. 1.1.0 defaulted to 1.0 (scored only). 1.0 is the kill switch. The pool gate below still exists (`SN47_BURN_FORCE=-1`) but is not the plan.
+**Burn `b`.** `SN47_BURN_FORCE` defaults to 0.65 since 1.2.0 (Dec 25 2026): 65% of the miner slot is burned, 25% is the miner pot (`SN47_MINER_PAY_SLOT_SHARE`) and the rest goes to the Optia Treasury. 1.1.1 to 1.1.17 defaulted to 0 (miners paid from fair pay B). 1.1.0 defaulted to 1.0 (scored only). 1.0 is the kill switch. The pool gate below still exists (`SN47_BURN_FORCE=-1`) but is not the plan.
 
 
 **Pool gate (opt-in, `SN47_BURN_FORCE=-1`).** `b` follows pool health. The validator reads `tao_in` from the metagraph and keeps 7 days of history.

@@ -51,7 +51,7 @@ sn47 sim --rounds 30          # watch honest and cheating miners compete locally
 | `sn47im/scoring.py` | answer-task scoring, copy detection |
 | `sn47im/tasks.py` | data-task scoring: serp, keywords, backlinks, local, signals |
 | `sn47im/state.py` | per-task moving averages, sybil clusters, weights |
-| `sn47im/burn.py` | burn (0 since 1.1.1; 1.0 is the kill switch; optional pool gate) |
+| `sn47im/burn.py` | burn (0.65 of the miner slot since 1.2.0; 1.0 is the kill switch; optional pool gate) |
 | `sn47im/netsafe.py` | validator network safety: no private addresses, capped replies |
 | `sn47im/jobs.py` | client jobs, index jobs, canaries, task mix |
 | `sn47im/runner.py` | reference worker (OpenRouter, Serper, free sources) |
