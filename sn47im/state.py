@@ -320,7 +320,7 @@ class ScoreState:
         The owner UID gets weight only for the burn, that fallback, or when nobody can be paid and there is no treasury."""
         owner = cfg.OWNER_UID if burn_uid is None else burn_uid
         burn = 1.0 if burn != burn else min(1.0, max(0.0, burn))   # NaN or out of range: burn everything
-        if cfg.pay_curve() and budget is not None:   # 1.2.0: fixed pot, Humanizer gate, top N
+        if cfg.pay_curve() and budget is not None:   # 1.2.0: slot-share pot, Humanizer gate, top N
             return self._allocate_top(burn, cfg, now, owner, treasury_uid)
         if budget is None:
             B = 1.0
@@ -423,13 +423,13 @@ class ScoreState:
         return out
 
     def _allocate_top(self, burn: float, cfg: Config, now: float | None, owner: int, treasury_uid: int | None) -> Allocation:
-        """1.2.0 weights. Of the miner slot: `burn` to UID 0; a fixed pot (MINER_PAY_ALPHA_DAY) to the top miners
+        """1.2.0 weights. Of the miner slot: `burn` to UID 0; the pot (MINER_PAY_SLOT_SHARE of the slot) to the top miners
         through the Humanizer gate, rank i getting PAY_TOP_CURVE[i] of the pot (one rank per coldkey); the rest to
         the treasury. Unfilled ranks are withheld: HUMANIZER_CARRY_SHARE of them is owed back as rollover."""
         now = now or time.time()
         curve = cfg.pay_curve()
         unburned = 1.0 - burn
-        B = 0.0 if unburned <= 0 else min(1.0, cfg.MINER_PAY_ALPHA_DAY / (cfg.MINER_SLOT_ALPHA_DAY * unburned))
+        B = 0.0 if unburned <= 0 else min(1.0, cfg.MINER_PAY_SLOT_SHARE / unburned)
         pot = unburned * B
         skip = {owner} | ({treasury_uid} if treasury_uid is not None else set())
         merit = self.merit(cfg, now, skip)

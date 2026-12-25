@@ -136,7 +136,7 @@ class Config:
     # 1.1.1 paid release: no burn of the miner slot (B to outside miners, 1 - B to the Optia Treasury).
     # Kill switch: SN47_BURN_FORCE=1.0 (all miner weight back to UID 0). -1 hands the burn to the old pool gate in
     # burn.py (retired, kept for tests).
-    BURN_FORCE: float = 0.5            # >= 0 forces an exact burn fraction (overrides the pool gate). 1.2.0: half the
+    BURN_FORCE: float = 0.65           # >= 0 forces an exact burn fraction (overrides the pool gate). 1.2.0: 65% of the
                                        # miner slot to UID 0 (burned). 1.1.1-1.1.17: 0.
     POOL_STEP1_TAO: float = 120.0
     POOL_STEP2_TAO: float = 200.0
@@ -159,12 +159,14 @@ class Config:
     OPTIA_COLDKEYS: str = ""           # declared Optia miner coldkeys (comma list): scored like anyone, every hotkey on them
                                        # excluded from stake rewards. Public by design: Optia's own miners are never hidden.
 
-    # 1.2.0 (Dec 21 2026): a fixed daily miner pot, paid only to miners who pass the Humanizer bar, top 10 by a fixed
-    # curve. The pot is MINER_PAY_ALPHA_DAY of the MINER_SLOT_ALPHA_DAY (so B = pot / unburned slot). Ranks nobody
+    # 1.2.0 (Dec 21 2026): the miner slot is split by fixed shares: BURN_FORCE to UID 0 (burned), MINER_PAY_SLOT_SHARE
+    # as the miner pot, the rest (10% by default) to the Optia Treasury, which pays the weekly holding bonus. The pot
+    # goes only to miners who pass the Humanizer bar, top 10 by a fixed curve (so B = pot share / unburned share).
+    # Shares, not alpha amounts: the pot follows the chain's emission and halves at each halving. Ranks nobody
     # fills are withheld: HUMANIZER_CARRY_SHARE of them rolls into later pots (paid out to ranked miners at up to
     # HUMANIZER_CARRY_PAYOUT extra pots a day, kept at most HUMANIZER_CARRY_MAX_DAYS of the pot), the rest to the
-    # treasury. MINER_PAY_ALPHA_DAY = 0 or PAY_TOP_CURVE = "" keeps the 1.1.x fair-pay budget and pools.
-    MINER_PAY_ALPHA_DAY: float = 600.0
+    # treasury. MINER_PAY_SLOT_SHARE = 0 or PAY_TOP_CURVE = "" keeps the 1.1.x fair-pay budget and pools.
+    MINER_PAY_SLOT_SHARE: float = 0.25
     PAY_GATE_HUMANIZER: bool = True    # any pay needs a 7-day mean pay-detector reading >= HUMANIZER_PASS_MEAN
     PAY_TOP_CURVE: str = "0.25,0.18,0.14,0.11,0.09,0.07,0.06,0.04,0.03,0.03"   # rank 1..10 share of the pot
     PAY_TOP_PER_COLDKEY: int = 1       # ranks one coldkey can hold
@@ -221,7 +223,7 @@ class Config:
 
     def pay_curve(self) -> list[float]:
         """1.2.0: the share of the daily pot paid to ranks 1..N, or [] for the 1.1.x pools."""
-        if self.MINER_PAY_ALPHA_DAY <= 0:
+        if self.MINER_PAY_SLOT_SHARE <= 0:
             return []
         return [float(x) for x in self.PAY_TOP_CURVE.split(",") if x.strip()]
 

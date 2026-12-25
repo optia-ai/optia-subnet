@@ -8,6 +8,6 @@ os.environ.setdefault("SN47_TAO_USD_URL", "")
 os.environ.setdefault("SN47_HUMANIZER_PASS_ONLY", "0")
 
 # the older allocation tests check the 1.1.x fair-pay pools with no burn; tests/test_rev120.py turns the 1.2.0
-# fixed pot, Humanizer gate, top-10 curve and 50% burn back on (the shipped defaults) and tests them directly
-os.environ.setdefault("SN47_MINER_PAY_ALPHA_DAY", "0")
+# slot-share pot, Humanizer gate, top-10 curve and 65% burn back on (the shipped defaults) and tests them directly
+os.environ.setdefault("SN47_MINER_PAY_SLOT_SHARE", "0")
 os.environ.setdefault("SN47_BURN_FORCE", "0")

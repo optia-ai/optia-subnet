@@ -1,4 +1,4 @@
-"""1.2.0: a fixed 600 alpha/day miner pot (of the 2,376 alpha/day miner slot), half the slot burned to UID 0, pay only
+"""1.2.0: the miner slot split 65% burned to UID 0 / 25% miner pot / 10% treasury (594 alpha/day pot of the 2,376), pay only
 for miners through the Humanizer gate (7-day mean Pangram >= 0.5), the top 10 by a fixed curve, one rank per
 coldkey; unfilled ranks are withheld (half rolls over, half to the treasury)."""
 from __future__ import annotations
@@ -18,7 +18,7 @@ TRE = 99
 
 @pytest.fixture
 def cfg(monkeypatch):
-    monkeypatch.delenv("SN47_MINER_PAY_ALPHA_DAY", raising=False)
+    monkeypatch.delenv("SN47_MINER_PAY_SLOT_SHARE", raising=False)
     monkeypatch.delenv("SN47_BURN_FORCE", raising=False)
     monkeypatch.setenv("SN47_HUMANIZER_PASS_ONLY", "1")
     c = Config()
@@ -46,20 +46,20 @@ def _alloc(st, cfg):
     return st.allocate(burn, cfg, NOW, treasury_uid=TRE, budget=0.4)
 
 
-def test_defaults_600_alpha_pot_half_burned(cfg):
-    assert cfg.BURN_FORCE == 0.5 and cfg.MINER_PAY_ALPHA_DAY == 600
+def test_defaults_65_25_10_split(cfg):
+    assert cfg.BURN_FORCE == 0.65 and cfg.MINER_PAY_SLOT_SHARE == 0.25
     assert abs(sum(cfg.pay_curve()) - 1.0) < 1e-9 and len(cfg.pay_curve()) == 10
     st = _state(cfg, 12, {u: 0.8 for u in range(1, 13)})
     a = _alloc(st, cfg)
     slot = cfg.MINER_SLOT_ALPHA_DAY
-    assert abs(a.weights[0] * slot - 1188) < 1e-6                     # half the slot burned via UID 0
+    assert abs(a.weights[0] - 0.65) < 1e-9                             # 65% of the slot burned via UID 0 (1,544.4 alpha)
     paid = sum(v for u, v in a.weights.items() if u not in (0, TRE))
-    assert abs(paid * slot - 600) < 1e-6                               # exactly the pot
-    assert abs(a.weights[TRE] * slot - 588) < 1e-6                     # the rest to the treasury
+    assert abs(paid - 0.25) < 1e-9 and abs(paid * slot - 594) < 1e-6   # exactly the pot: 25% of the slot
+    assert abs(a.weights[TRE] - 0.10) < 1e-9                           # the rest, 10%, to the treasury (237.6 alpha)
     assert abs(sum(a.weights.values()) - 1.0) < 1e-9
     assert sum(1 for u, v in a.weights.items() if u not in (0, TRE) and v > 0) == 10   # top 10 only
     best = max((u for u in a.weights if u not in (0, TRE)), key=lambda u: a.weights[u])
-    assert best == 12 and abs(a.weights[12] * slot - 150) < 1e-6      # rank 1 = 25% of 600
+    assert best == 12 and abs(a.weights[12] * slot - 148.5) < 1e-6    # rank 1 = 25% of 594
 
 
 def test_gate_pays_only_humanizer_passers(cfg):
@@ -105,7 +105,7 @@ def test_owner_and_treasury_never_ranked(cfg):
 
 
 def test_legacy_path_when_pot_off(cfg):
-    cfg.MINER_PAY_ALPHA_DAY = 0
+    cfg.MINER_PAY_SLOT_SHARE = 0
     assert cfg.pay_curve() == []
     st = _state(cfg, 3, {1: 0.9})
     a = st.allocate(0.0, cfg, NOW, treasury_uid=TRE, budget=0.4)
@@ -145,3 +145,14 @@ def test_detector_down_does_not_use_up_the_draw(cfg):
     out = asyncio.run(sc.finalize(NOW, force=True))
     assert len(out) == 3 and sc._paid == {} and sc._checked == {}
     assert all("pangram" not in js.parts.get("detectors", {}) for _, js, _ in out)
+
+
+def test_pot_is_a_slot_share_not_an_alpha_amount(cfg):
+    """The pot follows the chain's emission: a halving (smaller slot) halves it in alpha, the shares stay put."""
+    st = _state(cfg, 12, {u: 0.8 for u in range(1, 13)})
+    a = _alloc(st, cfg)
+    cfg.MINER_SLOT_ALPHA_DAY = 1188.0                                  # after a halving
+    b = _alloc(st, cfg)
+    assert a.weights == b.weights
+    paid = sum(v for u, v in b.weights.items() if u not in (0, TRE))
+    assert abs(paid * cfg.MINER_SLOT_ALPHA_DAY - 297) < 1e-6

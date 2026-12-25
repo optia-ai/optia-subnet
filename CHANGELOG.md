@@ -2,19 +2,20 @@
 
 Versions follow `MAJOR.MINOR.PATCH`. A change to the wire protocol bumps `PROTOCOL_VERSION` in `sn47im/__init__.py`; validators stop sending jobs to miners below it.
 
-## 1.2.0 (Dec 21 2026, fixed pot, Humanizer gate, top 10)
+## 1.2.0 (Dec 25 2026, 65/25/10 split, Humanizer gate, top 10)
 
 Validators: update and restart. Miners: pay now needs a Humanizer pass (see below).
 
 The on-chain split is unchanged: miner 33%, validator 41%, owner 26%. Inside the 33% miner slot (2,376 alpha a day):
 
-- **50% burned.** Half the miner slot goes to UID 0, which the chain burns (1,188 alpha a day). `SN47_BURN_FORCE` (default `0.5`).
-- **600 alpha a day to miners.** A fixed pot, no longer the fair-pay budget B. `SN47_MINER_PAY_ALPHA_DAY` (default `600`; `0` brings back the 1.1.x pools).
+- **65% burned.** 65% of the miner slot goes to UID 0, which the chain burns (about 1,544 alpha a day, 21.5% of all SN47 emission). `SN47_BURN_FORCE` (default `0.65`).
+- **25% to miners.** A quarter of the miner slot is the miner pot (about 594 alpha a day), no longer the fair-pay budget B. It is a share, not an alpha amount, so it follows the chain's emission and halves at each halving. `SN47_MINER_PAY_SLOT_SHARE` (default `0.25`; `0` brings back the 1.1.x pools).
+- **10% to the holding bonus.** The remaining 10% (about 238 alpha a day) goes to the Optia Treasury, which pays the weekly holding bonus.
 - **Humanizer gate on all pay.** Only miners whose 7-day mean Pangram p_human is at least 0.5 are paid at all, for any task. The Pangram lottery and the daily checks for recent passers are as in 1.1.17.
 - **Top 10, fixed curve.** Miners through the gate are ranked by their share of the task pools (data and Humanizer, answer split by engine as before). Ranks 1 to 10 get 25, 18, 14, 11, 9, 7, 6, 4, 3 and 3% of the pot. One rank per coldkey.
 - **Unfilled ranks.** Their share is withheld: half rolls over to later pots (paid to the ranked miners by the same curve, at up to one extra pot a day, kept at most 7 days of the pot), half goes to the Optia Treasury.
 - **Detector outage.** From Dec 18 07:04 UTC to the 1.2.0 release our Pangram account was out of credit (HTTP 402), so no rewrite got a reading and nobody could pass. That was our fault, not the miners'. Now, if no miner gets any pay-detector reading for 48 h, the gate opens and the top 10 are paid on the task pools alone until readings return (`SN47_PAY_GATE_OUTAGE_H`, `0` = never open). A draw whose detector gave no reading no longer uses up the miner's daily lottery slot, and the validator logs it.
-- **Treasury.** Everything else in the slot, at least 588 alpha a day, goes to the Optia Treasury, which pays the weekly holding bonus (unchanged: 15% rising to 30% of what you earned and kept, capped at 30% of the treasury's weekly inflow).
+- **Holding bonus.** Unchanged: 15% rising to 30% of what you earned and kept, capped at 30% of the treasury's weekly inflow. The treasury's inflow is the 10% share plus its part of unfilled ranks.
 
 ## 1.1.17 (Dec 18 2026, pass-only humanizer pay)
 
